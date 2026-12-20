@@ -130,7 +130,26 @@ https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburan
 ```
 
 Es gratuita y **no requiere clave ni registro**. Devuelve unas 12.000 estaciones con
-sus precios y coordenadas. La app la descarga una vez, la guarda en **IndexedDB** y no
+sus precios y coordenadas.
+
+**Cuando el Ministerio se cae.** Pasó en diciembre de 2026: durante casi tres semanas
+`sedeaplicaciones` devolvió 503 y el espejo `energia.serviciosmin.gob.es` respondía
+200 con la lista de estaciones **vacía** —que es peor que un error, porque parece una
+respuesta buena—. Por eso el recolector (`scripts/snapshot.mjs`) prueba tres fuentes
+en orden y nunca da por válida una respuesta sin estaciones:
+
+1. `sedeaplicaciones.minetur.gob.es/…/EstacionesTerrestres/`
+2. `energia.serviciosmin.gob.es/…/EstacionesTerrestres/` (el mismo servicio, otro frente)
+3. `…/EstacionesTerrestresHist/DD-MM-AAAA` — el histórico oficial, probando ayer,
+   anteayer y antes de ayer. No admite fechas posteriores a ayer.
+
+Si no responde ninguna, el recolector **falla sin escribir nada**: antes un catálogo
+viejo que un catálogo vacío. `data/meta.json` deja constancia de por dónde entró el
+dato (`origen`, y `diaHistorico` si tocó retroceder).
+
+Y en la app, cuando el dato que se está sirviendo tiene más de día y medio, la lista
+lo dice encima de todo, con la fecha. Pasados tres días el aviso sube de tono. Un dato
+viejo no es un fallo; darlo por fresco, sí. La app la descarga una vez, la guarda en **IndexedDB** y no
 vuelve a pedirla hasta pasados 30 minutos, así que las siguientes aperturas son instantáneas.
 
 **Sobre CORS.** El servidor del Ministerio no siempre envía las cabeceras que permiten
@@ -432,19 +451,25 @@ tengan instalada se actualicen.
 
 ## Tests
 
-Cuatro baterías de comprobaciones automáticas, **259 en total**:
+Cinco baterías de comprobaciones automáticas, **296 en total**:
 
 - `npm run test:snapshot` (25) — el recolector: detección de cambios, comillas del CSV,
   estaciones nuevas, ruido de redondeo y las salvaguardas ante respuestas anómalas.
+- `npm run test:fuentes` (14) — el respaldo del recolector: qué hace cuando el
+  Ministerio devuelve 503, cuando responde 200 con la lista vacía, y cuando hay
+  que retroceder al histórico de ayer o de anteayer. Comprueba además que una
+  respuesta vacía **nunca** se acepta como buena y que, si no responde ninguna
+  fuente, no se escribe absolutamente nada.
 - `npm run test:series` (30) — simula 10 días de capturas sobre 60 estaciones y verifica
   las series por estación, la reconstrucción de cierres diarios, las estadísticas de
   30 días y los agregados de mercado (sin duplicar días al reejecutar).
-- `npm run test:promos` (88) — la lógica de descuentos sin navegador: emparejado de
-  rótulos, elección de tramo, que lo caducado y lo no verificado desaparezcan solos,
+- `npm run test:promos` (98) — la lógica de descuentos sin navegador: emparejado de
+  rótulos, elección de tramo, que lo no verificado no se nombre siquiera y que lo
+  caducado pierda las cifras **pero no el nombre**,
   el aviso de revisión vencida, el parser del registro oficial y el contraste contra
   él, y que **ninguna cifra mostrada salga de algo que no esté escrito en
   `promociones.json`**.
-- `npm run test:web` (116) — la app en un navegador sin interfaz: orden por
+- `npm run test:web` (129) — la app en un navegador sin interfaz: orden por
   precio/distancia/ahorro, radios, filtros, parser de horarios, enlaces de navegación,
   mapa, caché, pantalla de arranque, marca propia sin emojis, distintivos de cadena y
   sus colores, medidor de

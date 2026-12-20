@@ -399,6 +399,16 @@ body.pagina-mercado .status{max-width:none}
 .promo-head i{display:block;margin-top:2px;font-style:normal;font-size:11.5px;color:var(--txt-dim)}
 .promo-sel{width:100%;margin-top:9px}
 .promo-cond{margin:8px 0 0;font-size:11.5px;line-height:1.45;color:var(--txt-dim)}
+
+/* Programa nombrado pero sin cifras: ni se esconde ni se luce. */
+.promo-row-pendiente .promo-head{cursor:default;padding-left:28px}
+.promo-row-pendiente .promo-head b{color:var(--txt-dim)}
+.promo-row-pendiente .promo-cond{padding-left:28px}
+.promo-pend-tag{
+  display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;
+  font-size:10.5px;font-weight:800;letter-spacing:.2px;text-transform:lowercase;
+  background:#3a2410;border:1px solid #6b4318;color:#fcd9a4;
+}
 /* Contraste con el registro oficial: informativo, nunca protagonista */
 .promo-contraste{
   margin:12px 0 4px;padding:10px 12px;border-radius:12px;
@@ -409,6 +419,22 @@ body.pagina-mercado .status{max-width:none}
 .promo-contraste-l.coincide{color:#8ef0b6}
 .promo-contraste-l.discrepa,.promo-contraste-l.desaparecido{color:#fcd9a4}
 .promo-contraste-l:last-child{margin-bottom:0;opacity:.75}
+
+/* ---------- Aviso de datos viejos ----------
+   Dos niveles. El sobrio (ámbar) para un retraso de un día largo; el grave
+   (rojo, con barra lateral) cuando el Ministerio lleva días sin publicar y
+   el conductor podría estar mirando precios de la semana pasada. */
+.aviso-datos{
+  margin:0 0 12px;padding:11px 13px;border-radius:12px;
+  font-size:13px;line-height:1.45;
+  background:#3a2410;border:1px solid #6b4318;color:#fcd9a4;
+}
+.aviso-datos b{color:#ffd79a}
+.aviso-datos.grave{
+  background:#3b1517;border-color:#7a2a2e;color:#ffd2d2;
+  border-left:4px solid var(--hot);
+}
+.aviso-datos.grave b{color:#fff0f0}
 
 .promo-alerta{
   margin:0 0 10px;padding:10px 12px;border-radius:12px;font-size:12.5px;line-height:1.45;

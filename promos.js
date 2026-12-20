@@ -14,9 +14,17 @@
       que descuenta al pagar es Mi Energía DISA.
 
    3. LO NO VERIFICADO NO SE MUESTRA. Un programa con confianza
-      «sin_confirmar», o con la campaña caducada, desaparece de la app hasta
-      que una revisión lo confirme. Preferimos callar que mentir. Y si la
-      revisión se queda vieja, la app lo dice sola.
+      «sin_confirmar» desaparece de la app hasta que una revisión lo confirme.
+      Preferimos callar que mentir. Y si la revisión se queda vieja, la app lo
+      dice sola.
+
+   4. CADUCAR NO ES MORIR. Si la campaña de un programa pasa su fecha, lo que
+      caduca son SUS CIFRAS, no el programa. El programa sigue nombrado en
+      Ajustes como «pendiente de revisión», sin cts y sin tocar el orden.
+      Retirarlo entero fue un error real: el 1 de diciembre de 2026 Repsol
+      (Waylet) desapareció de la app de un día para otro porque su campaña
+      vencía el 30 de noviembre, y el conductor no vio ni rastro de que ese
+      programa existiera.
 
    El fichero de datos es promociones.json, en la raíz. Lo mantiene a mano
    una revisión mensual: no hay API de descuentos, ni la habrá.
@@ -29,7 +37,8 @@ const Promos = (() => {
   const CLAVE = 'fr.promos';
 
   let datos  = null;          // el fichero tal cual
-  let lista  = [];            // sólo los mostrables
+  let lista  = [];            // los que llevan cifras
+  let espera = [];            // verificados con la campaña pasada: nombre sin cifras
   let perfil = leerPerfil();  // { idPrograma: idTramo }
 
   /* Misma normalización que marcas.js: mayúsculas, sin tildes, sin signos.
@@ -58,20 +67,35 @@ const Promos = (() => {
 
   /* ---------- Carga ---------- */
 
-  /* Un programa se muestra si está verificado y su campaña sigue viva.
-     Que `caduca` haya pasado no significa que el programa haya muerto: significa
-     que ya no respondemos de sus cifras. Así que se retira y la app lo marca
-     como pendiente de revisión. Es el error conservador. */
+  /* Tres estados, no dos:
+
+       vigente    → verificado y campaña viva. Lleva cifras y puede reordenar.
+       pendiente  → verificado pero con la campaña pasada. Se sigue nombrando
+                    en Ajustes, SIN cifras: no sabemos cuánto da hoy, pero sí
+                    que el programa existe.
+       oculto     → sin verificar. No se nombra siquiera.
+
+     Mezclar «pendiente» con «oculto» fue el fallo que borró a Repsol de la
+     app durante tres semanas. */
+  function verificado(p) {
+    return !!(p && p.id) && p.confianza !== 'sin_confirmar';
+  }
+
+  function caducado(p, ref) {
+    return !!(p && p.caduca && p.caduca < ref);
+  }
+
   function vigente(p, ref) {
-    if (!p || !p.id) return false;
-    if (p.confianza === 'sin_confirmar') return false;
-    if (p.caduca && p.caduca < ref) return false;
-    return true;
+    return verificado(p) && !caducado(p, ref);
+  }
+
+  function esPendiente(p, ref) {
+    return verificado(p) && caducado(p, ref);
   }
 
   function motivoOculto(p, ref) {
-    if (p.confianza === 'sin_confirmar') return 'sin verificar';
-    if (p.caduca && p.caduca < ref) return 'campaña caducada el ' + fecha(p.caduca);
+    if (!verificado(p)) return 'sin verificar';
+    if (caducado(p, ref)) return 'campaña caducada el ' + fecha(p.caduca);
     return '';
   }
 
@@ -79,12 +103,14 @@ const Promos = (() => {
   function cargar(json, ref = hoy()) {
     datos = json || null;
     lista = [];
+    espera = [];
     if (!datos || !Array.isArray(datos.programas)) return lista;
 
-    lista = datos.programas.filter(p => vigente(p, ref));
+    const algoQueContar = p => (p.tramos && p.tramos.length) || (p.extras && p.extras.length);
 
-    // Un programa sin tramos ni extras no tiene nada que contar
-    lista = lista.filter(p => (p.tramos && p.tramos.length) || (p.extras && p.extras.length));
+    lista  = datos.programas.filter(p => vigente(p, ref)).filter(algoQueContar);
+    espera = datos.programas.filter(p => esPendiente(p, ref)).filter(algoQueContar)
+      .map(p => ({ id: p.id, nombre: p.nombre, cadena: p.cadena, caduca: p.caduca }));
 
     // Limpiamos del perfil lo que ya no existe o ha dejado de ser mostrable
     let toco = false;
@@ -112,12 +138,17 @@ const Promos = (() => {
 
   const programas = () => lista.slice();
 
+  /* Ocultos de verdad: los que ni se nombran, por no estar verificados.
+     Los caducados NO entran aquí; salen por pendientes(). */
   function ocultos(ref = hoy()) {
     if (!datos || !Array.isArray(datos.programas)) return [];
     return datos.programas
-      .filter(p => !vigente(p, ref))
+      .filter(p => !verificado(p))
       .map(p => ({ nombre: p.nombre, cadena: p.cadena, motivo: motivoOculto(p, ref) }));
   }
+
+  /* Verificados cuya campaña ya pasó: se nombran, sin una sola cifra. */
+  const pendientes = () => espera.slice();
 
   /* Programa que le corresponde a un rótulo, mostrable o no elegido aún. */
   function para(rotulo) {
@@ -290,7 +321,7 @@ const Promos = (() => {
   }
 
   return {
-    cargar, init, programas, ocultos, para, programa, tramo,
+    cargar, init, programas, ocultos, pendientes, para, programa, tramo,
     activo, elegido, elegir, olvidar, cuantos, aviso, cts,
     revision, dias, vencida, fecha, version, hayDatos, limpia, nada,
     cargarOficiales, initOficiales, hayOficiales, oficiales, leidoEl, contraste

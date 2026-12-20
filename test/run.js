@@ -84,6 +84,35 @@ function check(name, cond, extra = '') {
     viewport: { width: 400, height: 860 }
   });
 
+  /* --- promociones.json congelado para la prueba -------------------------
+     El fichero real lleva fechas de campaña, así que el día que una caduca el
+     suite se caía solo sin que nadie hubiera tocado una línea (pasó el 1 de
+     diciembre de 2026 con Waylet). Aquí se sirve el fichero REAL —sus cifras,
+     sus rótulos, sus enlaces al registro oficial— con el reloj neutralizado:
+     todas las campañas vivas, más dos programas sintéticos que fuerzan los
+     otros dos estados. Así las tres ramas se prueban siempre. */
+  const DIA = d => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
+  const PROMOS_FIX = (() => {
+    const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'promociones.json'), 'utf8'));
+    j.programas.forEach(p => { if (p.caduca) p.caduca = DIA(60); p.confianza = p.confianza || 'alta'; });
+    j.programas.push({
+      id: 'zz_caducado', nombre: 'ZZ Caducado', cadena: 'ZZ Pruebas', rotulos: ['ZZ CADUCADO'],
+      confianza: 'alta', verificado: j._revision.ultima, caduca: DIA(-10),
+      tramos: [{ id: 'base', etiqueta: 'Base', cts: 7 }]
+    });
+    j.programas.push({
+      id: 'zz_sin_verificar', nombre: 'ZZ Sin Verificar', cadena: 'ZZ Pruebas', rotulos: ['ZZ SINVER'],
+      confianza: 'sin_confirmar', verificado: null, caduca: null,
+      tramos: [{ id: 'base', etiqueta: 'Base', cts: 9 }]
+    });
+    return j;
+  })();
+  const VIGENTES_FIX = PROMOS_FIX.programas
+    .filter(p => p.confianza !== 'sin_confirmar' && p.caduca !== DIA(-10)).length;
+  await ctx.route('**/promociones.json', route => route.fulfill({
+    status: 200, contentType: 'application/json', body: JSON.stringify(PROMOS_FIX)
+  }));
+
   // El Ministerio nunca se llama de verdad: devolvemos la muestra.
   let apiHits = 0;
   await ctx.route('**/ServiciosRESTCarburantes/**', route => {
@@ -363,8 +392,10 @@ function check(name, cond, extra = '') {
 
   await page.click('.tab[data-panel="panelInfo"]');
   await page.waitForTimeout(200);
-  const progs = await page.$$eval('.promo-head b', e => e.map(x => x.textContent.trim()));
-  check('Ajustes ofrece los cinco programas verificados', progs.length === 5, progs.join(' | '));
+  const progs = await page.$$eval('.promo-row:not(.promo-row-pendiente) .promo-head b',
+                                  e => e.map(x => x.textContent.trim()));
+  check('Ajustes ofrece todos los programas verificados y con campaña viva',
+        progs.length === VIGENTES_FIX, progs.join(' | '));
   check('Shell aparece como «Mi Energía DISA», que es su programa real en España',
         progs.includes('Mi Energía DISA') && !progs.some(p => /GO\s*\+/.test(p)), progs.join(' | '));
   /* Contraste con el registro oficial del Ministerio */
@@ -375,8 +406,14 @@ function check(name, cond, extra = '') {
   check('El registro confirma Mi BP y Mi Energía DISA',
         /Mi BP: declara 3 cts\/L/.test(contraste) && /Mi Energía DISA: declara 5 cts\/L/.test(contraste),
         contraste.slice(0, 200));
-  check('Y dice claramente que Waylet no figura en él',
-        /Waylet: no figura en el registro/.test(contraste), contraste);
+  /* No damos por hecho qué programa falta: lo preguntamos al propio dato.
+     Esta prueba se escribió contra la lista de noviembre y se cayó sola en
+     diciembre; ahora se deriva del fichero. */
+  const sinRegistro = await page.evaluate(() =>
+    Promos.contraste().filter(c => c.estado === 'no_consta').map(c => c.nombre));
+  check('De cada programa sin plan oficial se dice que no figura en el registro',
+        sinRegistro.length > 0 && sinRegistro.every(n => contraste.includes(n + ': no figura en el registro')),
+        sinRegistro.join(' / '));
   check('Con la advertencia de que el registro no lleva fechas',
         /no lleva fechas de validez/.test(contraste));
   const cifrasTrasContraste = await page.evaluate(() =>
@@ -385,8 +422,37 @@ function check(name, cond, extra = '') {
         cifrasTrasContraste[0] === 3 && cifrasTrasContraste[1] === 5, cifrasTrasContraste.join('/'));
 
   const txtBox = await page.textContent('#promosBox');
-  check('Y se dice que Mundo Galp queda fuera por no estar verificado',
-        /Mundo Galp/.test(txtBox) && /sin verificar/.test(txtBox));
+
+  /* --- Caducar no es morir -------------------------------------------------
+     El 1 de diciembre de 2026 Repsol desapareció entera de la app porque su
+     campaña vencía el 30 de noviembre. Un programa con la campaña pasada
+     tiene que seguir nombrado, sin cifras. */
+  const pend = await page.evaluate(() => Promos.pendientes().map(p => p.nombre));
+  if (pend.length) {
+    check('Un programa con la campaña pasada SIGUE NOMBRADO en Ajustes',
+          pend.every(n => txtBox.includes(n)), pend.join(' / '));
+    check('Y aparece marcado como pendiente de revisión',
+          (await page.$$('.promo-row-pendiente')).length === pend.length,
+          String((await page.$$('.promo-row-pendiente')).length));
+    const ctsPend = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('.promo-row-pendiente')).map(e => e.textContent).join(' '));
+    check('Sin enseñar ni una cifra suya', !/cts\/L/.test(ctsPend), ctsPend.slice(0, 120));
+    check('Y sin casilla que activar',
+          (await page.$$('.promo-row-pendiente input')).length === 0);
+    check('Un caducado no entra en el orden «Con mi descuento»',
+          await page.evaluate(() => Promos.pendientes().every(p => !Promos.programa(p.id) || !Promos.activo(p.id))));
+  } else {
+    check('(hoy no hay ningún programa con la campaña pasada)', true);
+  }
+
+  const ocultosHoy = await page.evaluate(() => Promos.ocultos().map(o => o.nombre));
+  if (ocultosHoy.length) {
+    check('Lo que no está verificado sí queda fuera, y se dice',
+          /sin verificar/.test(txtBox) && ocultosHoy.every(n => txtBox.includes(n)),
+          ocultosHoy.join(' / '));
+  } else {
+    check('(hoy todos los programas del fichero están verificados)', true);
+  }
   check('Se indica la versión y la fecha de los datos',
         /v\d+\.\d+/.test(txtBox) && /\d{2}\/\d{2}\/\d{4}/.test(txtBox),
         (txtBox.match(/Datos v[^·]*·[^·]*/) || [''])[0].trim());
@@ -491,7 +557,12 @@ function check(name, cond, extra = '') {
   const ficha = (await page.textContent('.promo-ficha')).replace(/\s+/g, ' ').trim();
   check('La ficha detalla el tramo declarado', /Tu tramo/.test(ficha), ficha.slice(0, 90));
   check('La ficha explica que el saldo no baja el surtidor', /saldo/i.test(ficha));
-  check('La ficha avisa de la caducidad de la campaña', /caduca el 31\/10\/2026/.test(ficha), ficha.slice(-120));
+  /* La fecha sale del fichero servido, no de una constante escrita a mano:
+     otra prueba que caducaba sola. */
+  const caducaRepsol = PROMOS_FIX.programas.find(p => p.id === 'waylet').caduca
+    .split('-').reverse().join('/');
+  check('La ficha avisa de la caducidad de la campaña',
+        ficha.includes('caduca el ' + caducaRepsol), ficha.slice(-120));
   check('La ficha enlaza la fuente oficial de la cadena',
         /repsol\.es/.test(await page.getAttribute('.promo-ficha-enl', 'href')),
         await page.getAttribute('.promo-ficha-enl', 'href'));
@@ -630,6 +701,50 @@ function check(name, cond, extra = '') {
         await page2.evaluate(() => state.stations.find(s => s.id === '1').addr) === 'Avda Virgen Del Carmen, 12 "el Cruce"',
         await page2.evaluate(() => state.stations.find(s => s.id === '1').addr));
   await ctx2.close();
+
+  /* --- Aviso de datos viejos ---------------------------------------------
+     En diciembre de 2026 el servicio de precios actuales del Ministerio se
+     cayó y la app estuvo 18 días sirviendo el último snapshot sin decir una
+     palabra. Esto comprueba que eso ya no puede volver a pasar en silencio. */
+  console.log('\n--- Aviso de datos viejos ---');
+  const fechaOrig = await page.evaluate(() => state.fecha);
+  const probarEdad = async dias => await page.evaluate(d => {
+    const t = new Date(Date.now() - d * 86400000);
+    const dd = String(t.getUTCDate()).padStart(2, '0');
+    const mm = String(t.getUTCMonth() + 1).padStart(2, '0');
+    state.fecha = `${dd}/${mm}/${t.getUTCFullYear()} 8:00:00`;
+    render();
+    const c = document.querySelector('#avisoDatos');
+    return { visible: !c.classList.contains('hidden'), grave: c.classList.contains('grave'), txt: c.textContent.trim() };
+  }, dias);
+
+  const a0 = await probarEdad(0.2);
+  check('Con el dato de hoy no molesta con avisos', a0.visible === false, a0.txt);
+
+  const a2 = await probarEdad(2);
+  check('Con dos días de retraso avisa', a2.visible === true, String(a2.visible));
+  check('El aviso de dos días es sobrio, no de alarma', a2.grave === false, 'grave=' + a2.grave);
+  check('Dice de qué día son los precios', /Precios del \d{2}\/\d{2}\/\d{4}/.test(a2.txt), a2.txt);
+
+  const a18 = await probarEdad(18);
+  check('Con 18 días el aviso sube de tono', a18.grave === true, 'grave=' + a18.grave);
+  check('Dice cuántos días lleva el dato parado', /hace 18 días/.test(a18.txt), a18.txt);
+  check('Manda confirmar el precio en el surtidor', /confirma el precio en el surtidor/i.test(a18.txt), a18.txt);
+
+  /* También con la lista vacía: el aviso va antes de los returns tempranos. */
+  const aVacio = await page.evaluate(() => {
+    const prev = state.radius;
+    state.radius = 0.0001;
+    render();
+    const c = document.querySelector('#avisoDatos');
+    const r = { visible: !c.classList.contains('hidden'), vacio: !document.querySelector('#empty').classList.contains('hidden') };
+    state.radius = prev;
+    return r;
+  });
+  check('El aviso se ve también cuando no hay ninguna estación cerca',
+        aVacio.visible === true && aVacio.vacio === true, JSON.stringify(aVacio));
+
+  await page.evaluate(f => { state.fecha = f; render(); }, fechaOrig);
 
   console.log('\n--- Errores de consola ---');
   check('Sin errores JavaScript', errors.length === 0, errors.slice(0, 3).join(' // '));

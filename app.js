@@ -516,6 +516,10 @@ function render() {
   state.results = rows;
   const list = $('#list'), hero = $('#hero'), empty = $('#empty');
 
+  /* Antes de los returns tempranos: si el dato es viejo hay que decirlo
+     tanto si hay resultados como si no. */
+  avisoDatos();
+
   if (!state.origin) {
     showEmpty('Necesitamos saber dónde estás.<br>Permite la ubicación o busca tu municipio en <strong>Ajustes</strong>.');
     return;
@@ -629,6 +633,45 @@ function render() {
   // El panel de mercado usa esto para destacar tu provincia en el ranking
   if (best.s.prov) save('fr.prov', best.s.prov.toUpperCase());
   if (state.mapReady) drawMap();
+}
+
+/* ---------- 9a. Antigüedad del dato ----------
+   El Ministerio publica «DD/MM/AAAA H:MM:SS». Lo convertimos a milisegundos
+   para poder decir, cuando toca, que lo que se está mirando no es de hoy.
+
+   Esto existe porque en diciembre de 2026 su servicio de precios actuales se
+   cayó y la app estuvo 18 días sirviendo el último snapshot como si fuera de
+   ahora. Nadie se enteró mirando la pantalla. Un dato viejo no es un fallo;
+   darlo por fresco, sí. */
+function fechaMinisterioMs(txt) {
+  const m = String(txt || '').match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (!m) return null;
+  const t = Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  return Number.isFinite(t) ? t : null;
+}
+
+function diasDeAntiguedad(ahora = Date.now()) {
+  const t = fechaMinisterioMs(state.fecha);
+  return t === null ? null : (ahora - t) / 86400000;
+}
+
+/* Tres tramos: fresco (nada), con retraso (aviso sobrio) y claramente viejo
+   (aviso que no se puede pasar por alto). */
+function avisoDatos() {
+  const caja = $('#avisoDatos');
+  if (!caja) return;
+  const d = diasDeAntiguedad();
+  if (d === null || d < 1.5) { caja.classList.add('hidden'); caja.textContent = ''; return; }
+
+  const dia = String(state.fecha || '').split(' ')[0];
+  const n = Math.floor(d);
+  caja.classList.remove('hidden');
+  caja.classList.toggle('grave', d >= 3);
+  caja.innerHTML = d < 3
+    ? `<b>Precios del ${esc(dia)}.</b> El Ministerio va con retraso; confirma en el surtidor.`
+    : `<b>Atención: estos precios son del ${esc(dia)}, hace ${n} días.</b> ` +
+      `El servicio del Ministerio lleva ese tiempo sin publicar precios nuevos. ` +
+      `Sirven para orientarte, pero <b>confirma el precio en el surtidor</b>.`;
 }
 
 function sortKicker() {
@@ -1027,6 +1070,36 @@ function construirPromos() {
         .filter(Boolean).join(' ');
       if (cond.textContent) fila.appendChild(cond);
     }
+
+    box.appendChild(fila);
+  });
+
+  /* Programas con la campaña pasada. Siguen nombrados —el conductor tiene que
+     poder ver que Repsol o Moeve tienen programa— pero sin una sola cifra y
+     sin casilla que activar: no respondemos de cuánto dan hoy. */
+  Promos.pendientes().forEach(p => {
+    const fila = document.createElement('div');
+    fila.className = 'promo-row promo-row-pendiente';
+
+    const cab = document.createElement('div');
+    cab.className = 'promo-head';
+    const tit = document.createElement('span');
+    const b = document.createElement('b');
+    b.textContent = p.nombre;
+    const et = document.createElement('span');
+    et.className = 'promo-pend-tag';
+    et.textContent = 'pendiente de revisión';
+    tit.append(b, document.createTextNode(' '), et);
+    cab.appendChild(tit);
+    fila.appendChild(cab);
+
+    const nota = document.createElement('p');
+    nota.className = 'promo-cond';
+    // Con año: una campaña pendiente puede ser del año pasado, y «30/11» a
+    // secas no distingue si lleva tres semanas o quince meses sin revisar.
+    nota.textContent = `Su campaña terminó el ${String(p.caduca || '').split('-').reverse().join('/')}. ` +
+      'El programa sigue existiendo, pero no mostramos cifras hasta confirmarlas.';
+    fila.appendChild(nota);
 
     box.appendChild(fila);
   });

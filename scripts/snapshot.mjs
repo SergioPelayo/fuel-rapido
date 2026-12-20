@@ -25,8 +25,29 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DATA = path.join(ROOT, 'data');
 
-const API_URL =
+const API_URL = process.env.FUEL_API_URL ||
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+
+/* El mismo servicio, servido por el otro frontal del Ministerio. En diciembre
+   de 2026 el de sedeaplicaciones devolvía 503 mientras éste respondía. */
+const API_URL_ALT = process.env.FUEL_API_URL_ALT ||
+  'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+
+/* Red de seguridad: el histórico por día. Cuando el endpoint de precios
+   actuales se cae o devuelve la lista vacía —como pasó del 2 al 20 de
+   diciembre de 2026, con la app sirviendo precios de hace 18 días— este sigue
+   publicando, con un día de retraso. Mejor D-1 que nada.
+   Formato de fecha: DD-MM-AAAA. El servicio rechaza fechas posteriores a ayer. */
+const HIST_URL = process.env.FUEL_HIST_URL ||
+  'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/';
+
+const DIAS_ATRAS_MAX = 3;      // por si el día de ayer aún no está publicado
+const ESPERA_MS   = Number(process.env.FUEL_REINTENTO_MS || 5000);   // backoff entre reintentos
+const TIMEOUT_MS  = Number(process.env.FUEL_TIMEOUT_MS   || 120000); // corte por intento
+
+/* De dónde salió el dato de esta captura. Se guarda en meta.json para que la
+   app pueda decir la verdad sobre su antigüedad. */
+let ORIGEN = { via: 'ministerio', url: API_URL, dia: null };
 
 /* Debe coincidir con FUELS de app.js (mismo orden, mismos identificadores) */
 const FUELS = [
@@ -85,26 +106,69 @@ const readIf = p => (fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '');
 
 /* ---------- 1. descarga ---------- */
 
+/* Una descarga, con su comprobación: no basta con que responda 200. El
+   endpoint de precios actuales llegó a devolver 200 con ResultadoConsulta OK
+   y CERO estaciones; aceptar eso habría vaciado el catálogo. */
+async function bajarJson(url, intentos = 2) {
+  for (let i = 1; i <= intentos; i++) {
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+      const res = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
+      clearTimeout(t);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const json = await res.json();
+      const n = (json && json.ListaEESSPrecio || []).length;
+      if (!n) throw new Error(`respuesta vacía (0 estaciones; ResultadoConsulta: ${json && json.ResultadoConsulta})`);
+      return json;
+    } catch (e) {
+      if (i === intentos) throw e;
+      await new Promise(r => setTimeout(r, i * ESPERA_MS));
+    }
+  }
+}
+
+const ddmmaaaa = d =>
+  `${String(d.getUTCDate()).padStart(2, '0')}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${d.getUTCFullYear()}`;
+
 async function getRaw() {
   const local = process.env.FUEL_SOURCE;
   if (local) {
     console.log(`· Origen local (modo prueba): ${local}`);
+    ORIGEN = { via: 'local', url: local, dia: null };
     return JSON.parse(fs.readFileSync(path.resolve(ROOT, local), 'utf8'));
   }
-  for (let intento = 1; intento <= 4; intento++) {
+
+  const fallos = [];
+
+  // 1. Precios actuales, en los dos frontales del Ministerio.
+  for (const [via, url] of [['ministerio', API_URL], ['ministerio-alt', API_URL_ALT]]) {
     try {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 120000);
-      const res = await fetch(API_URL, { signal: ctrl.signal, headers: { Accept: 'application/json' } });
-      clearTimeout(t);
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return await res.json();
+      const json = await bajarJson(url, 3);
+      ORIGEN = { via, url, dia: null };
+      return json;
     } catch (e) {
-      console.warn(`· Intento ${intento}/4 fallido: ${e.message}`);
-      if (intento === 4) throw e;
-      await new Promise(r => setTimeout(r, intento * 5000));
+      fallos.push(`${via}: ${e.message}`);
+      console.warn(`· ${via} no sirve: ${e.message}`);
     }
   }
+
+  // 2. Histórico por día. Da D-1, pero es dato real y del Ministerio.
+  const hoy = process.env.FUEL_STAMP ? new Date(process.env.FUEL_STAMP) : new Date();
+  for (let atras = 1; atras <= DIAS_ATRAS_MAX; atras++) {
+    const d = new Date(hoy.getTime() - atras * 86400000);
+    const dia = ddmmaaaa(d);
+    try {
+      const json = await bajarJson(HIST_URL + dia, 2);
+      ORIGEN = { via: 'historico', url: HIST_URL + dia, dia };
+      console.warn(`· Precios actuales no disponibles. Se usa el histórico del ${dia}.`);
+      return json;
+    } catch (e) {
+      fallos.push(`histórico ${dia}: ${e.message}`);
+    }
+  }
+
+  throw new Error('Ninguna fuente del Ministerio ha servido datos. ' + fallos.join(' | '));
 }
 
 /* ---------- 2. normalización ---------- */
@@ -396,7 +460,9 @@ function writeMarket(stations, stampISO) {
     estadisticasCalculadas: statsFilas,
     mercado,
     diasSerie: SERIES_DAYS,
-    fuente: API_URL,
+    origen: ORIGEN.via,                 // ministerio | ministerio-alt | historico | local
+    diaHistorico: ORIGEN.dia,           // sólo cuando se ha tirado del histórico
+    fuente: ORIGEN.url || API_URL,
     licencia: 'Datos del Ministerio para la Transición Ecológica y el Reto Demográfico. Reutilización citando fuente y fecha de actualización.'
   };
   fs.writeFileSync(path.join(DATA, 'meta.json'), JSON.stringify(meta, null, 2) + '\n');
