@@ -11,13 +11,49 @@
 const API_URL =
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
 
+/* El mismo servicio en el otro frontal del Ministerio. Los dos sirven las
+   mismas rutas y hay días en que uno está caído y el otro no. */
+const API_URL_ALT =
+  'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
+
+/* El histórico por día. Publica hasta D-1 y el formato de fecha es DD-MM-AAAA.
+
+   Está aquí por lo que pasó en diciembre de 2026: el servicio de precios
+   actuales se quedó devolviendo 200 con CERO estaciones durante semanas, y el
+   recolector del repositorio no podía suplirlo porque el Ministerio no acepta
+   conexiones desde fuera de España —comprobado: desde un runner de GitHub ni
+   siquiera se puede abrir la conexión—. El navegador del conductor, en cambio,
+   SÍ está en España. Así que cuando falla todo lo demás, que se lo baje él:
+   precios de ayer, reales y del Ministerio, en vez de la foto vieja del
+   repositorio. */
+const HIST_URL =
+  'https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestresHist/';
+
+const HIST_DIAS_ATRAS = 2;
+
+const ddmmaaaa = d =>
+  `${String(d.getDate()).padStart(2, '0')}-${String(d.getMonth() + 1).padStart(2, '0')}-${d.getFullYear()}`;
+
+function fuentesHistorico() {
+  const hoy = new Date();
+  const out = [];
+  for (let atras = 1; atras <= HIST_DIAS_ATRAS; atras++) {
+    const dia = ddmmaaaa(new Date(hoy.getTime() - atras * 86400000));
+    out.push({ name: 'histórico ' + dia, load: () => fetchMinisterio(HIST_URL + dia) });
+  }
+  return out;
+}
+
 // Orígenes de datos, en orden de preferencia:
-//   1. El Ministerio directamente (lo más fresco).
-//   2. El snapshot que este mismo repositorio captura cada hora — mismo origen,
+//   1. El Ministerio directamente, en sus dos frontales (lo más fresco).
+//   2. El histórico oficial de ayer: un día de retraso, pero dato real.
+//   3. El snapshot que este mismo repositorio captura cada hora — mismo origen,
 //      así que nunca falla por CORS. Requiere tener activo el workflow snapshot.yml.
-//   3. Reenviadores públicos y gratuitos, por si lo anterior falla.
+//   4. Reenviadores públicos y gratuitos, por si lo anterior falla.
 const SOURCES = [
   { name: 'ministerio',  load: () => fetchMinisterio(API_URL) },
+  { name: 'ministerio-alt', load: () => fetchMinisterio(API_URL_ALT) },
+  ...fuentesHistorico(),
   { name: 'snapshot',    load: () => fetchRepoSnapshot() },
   { name: 'corsproxy',   load: () => fetchMinisterio('https://corsproxy.io/?url=' + encodeURIComponent(API_URL)) },
   { name: 'allorigins',  load: () => fetchMinisterio('https://api.allorigins.win/raw?url=' + encodeURIComponent(API_URL)) },
@@ -377,9 +413,16 @@ async function fetchStations() {
   throw lastErr || new Error('No se pudo descargar');
 }
 
+/* El histórico pesa 12 MB y sólo cambia una vez al día: no tiene sentido
+   volver a bajarlo cada media hora por los datos de alguien con tarifa de
+   móvil. Se reintenta cada tres horas, que es tiempo de sobra para enterarse
+   de que el servicio de precios actuales ha vuelto. */
+const edadMaxima = d =>
+  (d && /^histórico/.test(d.via || '')) ? 3 * 60 * 60 * 1000 : CACHE_MAX_AGE_MS;
+
 async function loadData({ force = false } = {}) {
   const cached = await store.get('dataset');
-  const fresh = cached && (Date.now() - cached.fetchedAt) < CACHE_MAX_AGE_MS;
+  const fresh = cached && (Date.now() - cached.fetchedAt) < edadMaxima(cached);
 
   if (cached && !force) {
     applyDataset(cached);
@@ -643,33 +686,39 @@ function render() {
    cayó y la app estuvo 18 días sirviendo el último snapshot como si fuera de
    ahora. Nadie se enteró mirando la pantalla. Un dato viejo no es un fallo;
    darlo por fresco, sí. */
-function fechaMinisterioMs(txt) {
+function fechaMinisterioLocal(txt) {
   const m = String(txt || '').match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (!m) return null;
-  const t = Date.UTC(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
-  return Number.isFinite(t) ? t : null;
+  // Hora local: el Ministerio publica en hora peninsular y el conductor está aquí.
+  const d = new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0));
+  return isNaN(d.getTime()) ? null : d;
 }
 
-function diasDeAntiguedad(ahora = Date.now()) {
-  const t = fechaMinisterioMs(state.fecha);
-  return t === null ? null : (ahora - t) / 86400000;
+/* Días de CALENDARIO, no horas. Un dato fechado ayer es «de ayer» tanto a las
+   nueve de la mañana como a las once de la noche, y así es como lo piensa
+   quien lo lee. Contar horas dejaba el aviso oculto media jornada. */
+function diasDeAntiguedad(ahora = new Date()) {
+  const f = fechaMinisterioLocal(state.fecha);
+  if (!f) return null;
+  const aDia = x => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  return Math.round((aDia(ahora) - aDia(f)) / 86400000);
 }
 
-/* Tres tramos: fresco (nada), con retraso (aviso sobrio) y claramente viejo
-   (aviso que no se puede pasar por alto). */
+/* Tres tramos: del día (nada), de ayer o anteayer (aviso sobrio) y de hace
+   tres días o más (aviso que no se puede pasar por alto). */
 function avisoDatos() {
   const caja = $('#avisoDatos');
   if (!caja) return;
   const d = diasDeAntiguedad();
-  if (d === null || d < 1.5) { caja.classList.add('hidden'); caja.textContent = ''; return; }
+  if (d === null || d < 1) { caja.classList.add('hidden'); caja.textContent = ''; return; }
 
   const dia = String(state.fecha || '').split(' ')[0];
-  const n = Math.floor(d);
   caja.classList.remove('hidden');
   caja.classList.toggle('grave', d >= 3);
   caja.innerHTML = d < 3
-    ? `<b>Precios del ${esc(dia)}.</b> El Ministerio va con retraso; confirma en el surtidor.`
-    : `<b>Atención: estos precios son del ${esc(dia)}, hace ${n} días.</b> ` +
+    ? `<b>Precios del ${esc(dia)}.</b> ${d === 1 ? 'Son los del cierre de ayer' : 'El Ministerio va con retraso'}; ` +
+      `confirma en el surtidor.`
+    : `<b>Atención: estos precios son del ${esc(dia)}, hace ${d} días.</b> ` +
       `El servicio del Ministerio lleva ese tiempo sin publicar precios nuevos. ` +
       `Sirven para orientarte, pero <b>confirma el precio en el surtidor</b>.`;
 }

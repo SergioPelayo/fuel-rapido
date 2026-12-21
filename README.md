@@ -147,9 +147,23 @@ Si no responde ninguna, el recolector **falla sin escribir nada**: antes un cat�
 viejo que un catálogo vacío. `data/meta.json` deja constancia de por dónde entró el
 dato (`origen`, y `diaHistorico` si tocó retroceder).
 
-Y en la app, cuando el dato que se está sirviendo tiene más de día y medio, la lista
-lo dice encima de todo, con la fecha. Pasados tres días el aviso sube de tono. Un dato
-viejo no es un fallo; darlo por fresco, sí. La app la descarga una vez, la guarda en **IndexedDB** y no
+**Y el bloqueo por país.** Comprobado el 21/12/2026 desde tres puntos distintos fuera
+de España —un runner de GitHub, SSL Labs y otra nube—: ninguno consigue siquiera abrir
+la conexión con `energia.serviciosmin.gob.es`, mientras que desde una conexión española
+responde en 6 segundos. El recolector, que vive en GitHub Actions, se queda por tanto sin
+fuente mientras `sedeaplicaciones` siga en 503.
+
+Por eso la app no depende de él: **el navegador del conductor sí está en España**, así que
+`SOURCES` prueba, por este orden, los dos frontales de precios actuales, el histórico de
+ayer y anteayer, el snapshot del repositorio y, por último, los reenviadores públicos. Si
+el servicio de precios actuales devuelve la lista vacía, el conductor acaba viendo los
+precios reales de ayer en vez de la última foto que pudo capturar el repositorio. El
+histórico se guarda tres horas en caché en vez de media: pesa 12 MB y sólo cambia una vez
+al día.
+
+Cuando el dato que se está sirviendo no es del día de hoy, la lista lo dice encima de todo,
+con la fecha. Pasados tres días el aviso sube de tono. Un dato viejo no es un fallo; darlo
+por fresco, sí. La app la descarga una vez, la guarda en **IndexedDB** y no
 vuelve a pedirla hasta pasados 30 minutos, así que las siguientes aperturas son instantáneas.
 
 **Sobre CORS.** El servidor del Ministerio no siempre envía las cabeceras que permiten
@@ -451,7 +465,7 @@ tengan instalada se actualicen.
 
 ## Tests
 
-Cinco baterías de comprobaciones automáticas, **296 en total**:
+Cinco baterías de comprobaciones automáticas, **302 en total**:
 
 - `npm run test:snapshot` (25) — el recolector: detección de cambios, comillas del CSV,
   estaciones nuevas, ruido de redondeo y las salvaguardas ante respuestas anómalas.
@@ -469,7 +483,7 @@ Cinco baterías de comprobaciones automáticas, **296 en total**:
   el aviso de revisión vencida, el parser del registro oficial y el contraste contra
   él, y que **ninguna cifra mostrada salga de algo que no esté escrito en
   `promociones.json`**.
-- `npm run test:web` (129) — la app en un navegador sin interfaz: orden por
+- `npm run test:web` (135) — la app en un navegador sin interfaz: orden por
   precio/distancia/ahorro, radios, filtros, parser de horarios, enlaces de navegación,
   mapa, caché, pantalla de arranque, marca propia sin emojis, distintivos de cadena y
   sus colores, medidor de

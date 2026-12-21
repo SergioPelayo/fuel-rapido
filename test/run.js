@@ -706,6 +706,57 @@ function check(name, cond, extra = '') {
      En diciembre de 2026 el servicio de precios actuales del Ministerio se
      cayó y la app estuvo 18 días sirviendo el último snapshot sin decir una
      palabra. Esto comprueba que eso ya no puede volver a pasar en silencio. */
+  /* --- El navegador se baja el histórico cuando los precios actuales vienen
+     vacíos ---------------------------------------------------------------
+     Diciembre de 2026: el endpoint de precios actuales devolvía 200 con cero
+     estaciones y el recolector no podía suplirlo porque el Ministerio no
+     acepta conexiones desde fuera de España. El navegador del conductor sí
+     está en España, así que es él quien debe tirar del histórico: dato de
+     ayer, pero real, en vez de la foto vieja del repositorio. */
+  console.log('\n--- Respaldo: precios actuales vacíos, histórico vivo ---');
+  const ayer = new Date(Date.now() - 86400000);
+  const dd = String(ayer.getDate()).padStart(2, '0');
+  const mm = String(ayer.getMonth() + 1).padStart(2, '0');
+  const diaAyer = `${dd}/${mm}/${ayer.getFullYear()}`;
+
+  const ctx3 = await browser.newContext({
+    permissions: ['geolocation'],
+    geolocation: { latitude: 36.1408, longitude: -5.4562 },
+    locale: 'es-ES', timezoneId: 'Europe/Madrid', viewport: { width: 400, height: 860 }
+  });
+  let pidioHist = 0, pidioSnapshot = 0;
+  await ctx3.route('**/ServiciosRESTCarburantes/**', route => {
+    const u = route.request().url();
+    if (/EstacionesTerrestresHist/.test(u)) {
+      pidioHist++;
+      const m = JSON.parse(JSON.stringify(mock));
+      m.Fecha = `${dd}/${mm}/${ayer.getFullYear()} 0:00:00`;
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(m) });
+    }
+    // Precios actuales: 200, ResultadoConsulta OK… y la lista vacía.
+    return route.fulfill({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ Fecha: diaAyer + ' 9:00:00', ResultadoConsulta: 'OK', ListaEESSPrecio: [] }) });
+  });
+  await ctx3.route('**/data/prices.csv', r => { pidioSnapshot++; r.continue(); });
+  await ctx3.route('**tile.openstreetmap.org**', r => r.abort());
+  await ctx3.route(/corsproxy|allorigins|codetabs/, r => r.abort());
+
+  const page3 = await ctx3.newPage();
+  await page3.goto(`http://localhost:${PORT}/index.html`);
+  await page3.waitForSelector('#hero:not(.hidden)', { timeout: 20000 });
+  const via3 = await page3.evaluate(() => state.via);
+  check('Una respuesta de 200 con CERO estaciones no se da por buena', pidioHist > 0, 'peticiones al histórico: ' + pidioHist);
+  check('Se tira del histórico oficial del Ministerio', /^histórico/.test(via3), via3);
+  check('Y del día de ayer', via3.includes(`${dd}-${mm}-`), via3);
+  check('Antes que del snapshot viejo del repositorio', pidioSnapshot === 0, 'lecturas del snapshot: ' + pidioSnapshot);
+  check('Con sus 12 estaciones, no con una lista vacía',
+        await page3.evaluate(() => state.stations.length) === 12);
+  const aviso3 = await page3.textContent('#avisoDatos');
+  check('Y se le dice al conductor de qué día son',
+        !(await page3.locator('#avisoDatos').evaluate(e => e.classList.contains('hidden'))) &&
+        aviso3.includes(diaAyer), aviso3.trim().slice(0, 80));
+  await ctx3.close();
+
   console.log('\n--- Aviso de datos viejos ---');
   const fechaOrig = await page.evaluate(() => state.fecha);
   const probarEdad = async dias => await page.evaluate(d => {
