@@ -8,6 +8,9 @@
 
 /* ---------- 1. Configuración ---------- */
 
+// La misma que package.json y sw.js: hay una prueba que lo vigila.
+const APP_VERSION = '1.10.0';
+
 const API_URL =
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
 
@@ -1407,6 +1410,47 @@ function searchTowns(q, catalogo = state.stations) {
     .slice(0, 8);
 }
 
+/* ---------- 11b. Versión ---------- */
+
+let versionNueva = '';
+
+function pintarVersion(estado) {
+  const cab = $('#verCab');
+  cab.textContent = versionNueva ? 'Actualizar a v' + versionNueva : 'v' + APP_VERSION;
+  cab.classList.toggle('hay-nueva', !!versionNueva);
+  const promos = typeof Promos !== 'undefined' ? Promos.version() : '';
+  $('#verInfo').innerHTML = `Aplicación: <strong>v${APP_VERSION}</strong>` +
+    (promos ? `<br>Descuentos: <strong>v${esc(promos)}</strong>` : '') +
+    (estado ? `<br>${esc(estado)}` : '');
+  $('#btnVersion').textContent = versionNueva ? 'Actualizar ahora a v' + versionNueva : 'Comprobar si hay versión nueva';
+}
+
+const masNueva = (a, b) => {
+  const [x, y] = [a, b].map(v => String(v).split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+};
+
+// Pregunta al servidor saltándose la caché, que es justo lo que puede engañar.
+async function comprobarVersion() {
+  try {
+    const r = await fetch('package.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const v = (await r.json()).version;
+    versionNueva = masNueva(v, APP_VERSION) ? v : '';
+    pintarVersion(versionNueva ? `Hay una versión nueva: v${v}.` : 'Tienes la última versión.');
+  } catch (e) {
+    pintarVersion('No se ha podido comprobar si hay una versión nueva.');
+  }
+}
+
+async function actualizarApp() {
+  const ficheros = ['./', 'index.html', 'mercado.html', 'styles.css', 'app.js', 'marcas.js', 'promos.js',
+    'promociones.json', 'viz.js', 'zonas.js'];
+  await Promise.all(ficheros.map(f => fetch(f, { cache: 'reload' }).catch(() => {})));
+  location.reload();
+}
+
 /* ---------- 12. Eventos e inicio ---------- */
 
 function buildFuelSelect() {
@@ -1466,6 +1510,13 @@ function wire() {
   $('#consumptionInput').addEventListener('change', e => {
     state.consumption = Math.max(1, Number(e.target.value) || 7); save('fr.cons', state.consumption); render();
   });
+
+  $('#verCab').addEventListener('click', () => {
+    if (versionNueva) return actualizarApp();
+    document.querySelector('.tab[data-panel="panelInfo"]').click();
+    $('#version').scrollIntoView({ block: 'start' });
+  });
+  $('#btnVersion').addEventListener('click', () => (versionNueva ? actualizarApp() : comprobarVersion()));
 
   let tTimer;
   $('#townInput').addEventListener('focus', () => { cargarCatalogo(); });
@@ -1550,6 +1601,7 @@ async function init() {
     b.classList.toggle('is-active', b.dataset.sort === state.sort));
   $('#chipOpen').classList.toggle('is-active', state.onlyOpen);
   wire();
+  pintarVersion();
 
   $('#list').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
 
@@ -1580,7 +1632,7 @@ async function init() {
   // Los distintivos «barata para lo que suele estar» son un extra: se cargan
   // cuando el navegador está ocioso y nunca retrasan la primera pantalla.
   const luego = window.requestIdleCallback || (f => setTimeout(f, 1500));
-  luego(() => cargarStats());
+  luego(() => { cargarStats(); comprobarVersion(); });
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});

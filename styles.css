@@ -456,3 +456,13 @@ body.pagina-mercado .status{max-width:none}
 @media (prefers-reduced-motion:reduce){
   *{animation:none !important;transition:none !important}
 }
+
+/* Versión y autoría */
+.ver{all:unset;cursor:pointer;margin-left:6px;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:600;
+  vertical-align:middle;color:#9fb0c3;border:1px solid rgba(159,176,195,.35)}
+.ver:focus-visible{outline:2px solid #3fdc7f}
+.ver.hay-nueva{background:#3fdc7f;border-color:#3fdc7f;color:#06210f}
+.ver-info{line-height:1.6}
+.hecha-por{display:flex;align-items:center;gap:14px;margin:22px 0 14px;padding:14px;border-radius:14px;
+  background:#fff;color:#1b2733;text-decoration:none;font-size:14px;line-height:1.45}
+.hecha-por img{height:46px;width:auto;max-width:44%;flex:none}

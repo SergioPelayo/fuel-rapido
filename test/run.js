@@ -146,6 +146,19 @@ function check(name, cond, extra = '') {
   await page.waitForFunction(() => !document.querySelector('#splash'), { timeout: 8000 });
   check('Y se quita sola en cuanto hay lista que enseñar', true);
 
+  console.log('\n--- Versión a la vista ---');
+  const VER = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  check('La cabecera enseña la versión', (await page.textContent('#verCab')).trim() === 'v' + VER, await page.textContent('#verCab'));
+  check('Y es la misma en app.js y sw.js', fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').includes(`'fuel-rapido-${VER}'`));
+  await page.evaluate(() => comprobarVersion());
+  check('Dice que es la última', /última versión/.test(await page.textContent('#verInfo')));
+  await page.route('**/package.json', r => r.fulfill({ status: 200, contentType: 'application/json', body: '{"version":"99.0.0"}' }));
+  await page.evaluate(() => comprobarVersion());
+  check('Si hay otra más nueva, ofrece actualizar en la cabecera', /Actualizar a v99\.0\.0/.test(await page.textContent('#verCab')));
+  await page.unroute('**/package.json');
+  await page.evaluate(() => comprobarVersion());
+  check('Se dice quién la hace, con enlace', (await page.getAttribute('.hecha-por', 'href')) === 'https://pelayoingenieriadigital.es');
+
   console.log('\n--- Gasolina 95, radio 10 km, orden por precio ---');
   const heroName = (await page.textContent('#hero .name')).trim();
   const heroPrice = (await page.textContent('#hero .price')).trim();

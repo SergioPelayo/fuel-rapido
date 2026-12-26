@@ -37,7 +37,7 @@
   <div class="brand">
     <img class="logo" src="assets/icono.svg" alt="" width="30" height="30">
     <div>
-      <h1>Fuel Rápido</h1>
+      <h1>Fuel Rápido <button id="verCab" class="ver" type="button" title="Versión de la app"></button></h1>
       <p id="statusLine" class="status">Buscando tu ubicación…</p>
     </div>
   </div>
@@ -84,8 +84,9 @@
       <p>Fuel Rápido usa los precios oficiales de todas las estaciones de servicio de España, publicados por el
         <strong>Ministerio para la Transición Ecológica y el Reto Demográfico</strong> a través de su portal de datos
         abiertos. Se actualizan cada media hora aproximadamente y son los mismos que la estación está obligada a cobrar.</p>
-      <p>No hay registro, ni cuentas, ni claves de API, ni publicidad. Tu ubicación <strong>nunca sale de tu
-        teléfono</strong>: el cálculo de distancias se hace en el propio navegador.</p>
+      <p>No hay registro, ni cuentas, ni claves de API, ni publicidad. Tu posición exacta <strong>no sale de tu
+        teléfono</strong>: las distancias se calculan en el propio navegador y al Ministerio sólo se le piden los
+        precios de tu provincia y las cercanas.</p>
 
       <h2>Ajustes</h2>
       <label class="field">
@@ -118,6 +119,15 @@
       <h2>Datos</h2>
       <p id="dataMeta" class="muted">—</p>
       <button id="btnPurge" class="secondary-btn">Borrar caché y recargar datos</button>
+
+      <h2 id="version">Versión</h2>
+      <p id="verInfo" class="ver-info">—</p>
+      <button id="btnVersion" class="secondary-btn">Comprobar si hay versión nueva</button>
+
+      <a class="hecha-por" href="https://pelayoingenieriadigital.es" target="_blank" rel="noopener">
+        <img src="assets/logo-pid.svg" alt="Pelayo Ingeniería Digital">
+        <span>App hecha por <strong>Pelayo Ingeniería Digital</strong>.<br>¿Necesitas una para tu negocio? Hablemos ›</span>
+      </a>
 
       <p class="muted small">Fuente: Ministerio para la Transición Ecológica y el Reto Demográfico ·
         Mapa: OpenStreetMap · Los precios son orientativos, confirma siempre en el surtidor.</p>
