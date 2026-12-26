@@ -60,6 +60,43 @@ const SOURCES = [
   { name: 'codetabs',    load: () => fetchMinisterio('https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(API_URL)) }
 ];
 
+/* Desde la 1.9.2 la app pide sólo las provincias que tocan el radio elegido:
+   unos cientos de KB en vez de los 12 MB de toda España, que con mala cobertura
+   no llegaban antes del corte de 25 s y dejaban al conductor con los precios de
+   ayer. Se exigen TODAS las provincias pedidas: si una falla, se prueba la
+   fuente siguiente. SOURCES (España entera) queda como último recurso. */
+const TIMEOUT_ZONA_MS = 12000;
+
+function fuentesZona(provs) {
+  const hoy = new Date();
+  const out = [
+    { name: 'ministerio-alt', load: () => fetchZona(id => API_URL_ALT + 'FiltroProvincia/' + id, provs) },
+    { name: 'ministerio',     load: () => fetchZona(id => API_URL + 'FiltroProvincia/' + id, provs) }
+  ];
+  for (let atras = 1; atras <= HIST_DIAS_ATRAS; atras++) {
+    const dia = ddmmaaaa(new Date(hoy.getTime() - atras * 86400000));
+    out.push({ name: 'histórico ' + dia,
+      load: () => fetchZona(id => `${HIST_URL}FiltroProvincia/${dia}/${id}`, provs) });
+  }
+  return out;
+}
+
+async function fetchZona(urlDe, provs) {
+  const partes = await Promise.all(provs.map(id => fetchMinisterio(urlDe(id), TIMEOUT_ZONA_MS)));
+  const porId = new Map();
+  partes.forEach(p => p.stations.forEach(s => porId.set(s.id, s)));
+  return { fecha: partes[0].fecha, stations: [...porId.values()], provs };
+}
+
+// Provincias que hacen falta para la posición y el radio actuales
+const zonaNecesaria = () =>
+  state.origin ? Zonas.cerca(state.origin.lat, state.origin.lon, state.radius) : null;
+
+// ¿Este conjunto de datos cubre esas provincias? Sin «provs» es España entera.
+const cubre = (d, provs) =>
+  !!(d && d.stations && d.stations.length) &&
+  (!d.provs || !provs || provs.every(p => d.provs.includes(p)));
+
 const FUELS = [
   { id: 'g95e5',   label: 'Gasolina 95 E5',      key: 'Precio Gasolina 95 E5' },
   { id: 'gA',      label: 'Gasóleo A',            key: 'Precio Gasoleo A' },
@@ -318,9 +355,9 @@ function normalize(raw) {
   return { fecha: raw.Fecha || '', stations };
 }
 
-async function grab(url, tipo = 'json') {
+async function grab(url, tipo = 'json', limite = 25000) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25000);
+  const timer = setTimeout(() => ctrl.abort(), limite);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -330,8 +367,8 @@ async function grab(url, tipo = 'json') {
   }
 }
 
-async function fetchMinisterio(url) {
-  const data = normalize(await grab(url, 'json'));
+async function fetchMinisterio(url, limite) {
+  const data = normalize(await grab(url, 'json', limite));
   if (!data.stations.length) throw new Error('respuesta vacía');
   return data;
 }
@@ -398,9 +435,9 @@ async function fetchRepoSnapshot() {
   return { fecha: meta.fechaMinisterio || '', stations };
 }
 
-async function fetchStations() {
+async function fetchStations(provs) {
   let lastErr = null;
-  for (const src of SOURCES) {
+  for (const src of [...fuentesZona(provs), ...SOURCES]) {
     try {
       const data = await src.load();
       data.via = src.name;
@@ -418,34 +455,60 @@ async function fetchStations() {
    móvil. Se reintenta cada tres horas, que es tiempo de sobra para enterarse
    de que el servicio de precios actuales ha vuelto. */
 const edadMaxima = d =>
-  (d && /^histórico/.test(d.via || '')) ? 3 * 60 * 60 * 1000 : CACHE_MAX_AGE_MS;
+  (d && !d.provs && /^histórico/.test(d.via || '')) ? 3 * 60 * 60 * 1000 : CACHE_MAX_AGE_MS;
+
+let turnoCarga = 0;      // si se solapan dos cargas, sólo cuenta la última pedida
 
 async function loadData({ force = false } = {}) {
+  const turno = ++turnoCarga;
+  const provs = zonaNecesaria();
   const cached = await store.get('dataset');
-  const fresh = cached && (Date.now() - cached.fetchedAt) < edadMaxima(cached);
+  if (turno !== turnoCarga) return;
 
-  if (cached && !force) {
+  // Sin posición no hay nada que enseñar ni zona que pedir: no se gastan datos.
+  if (!provs) {
+    if (cached) { applyDataset(cached); updateMeta(); }
+    return;
+  }
+
+  if (cached && !force && cubre(cached, provs)) {
     applyDataset(cached);
-    if (fresh) { updateMeta(); return; }
+    if ((Date.now() - cached.fetchedAt) < edadMaxima(cached)) { updateMeta(); return; }
+    render();              // lo guardado, a la vista mientras llega lo nuevo
   }
 
   try {
     setStatus(state.stations.length ? 'Actualizando precios…' : 'Descargando precios oficiales…');
-    const data = await fetchStations();
+    const data = await fetchStations(provs);
+    if (turno !== turnoCarga) return;
     const payload = { ...data, fetchedAt: Date.now() };
     await store.set('dataset', payload);
     applyDataset(payload);
     updateMeta();
-    if (state.origin) render();
+    render();
   } catch (e) {
+    if (turno !== turnoCarga) return;
     console.warn('[FuelRápido] descarga fallida:', e);
-    if (state.stations.length) {
+    if (cubre(state, provs)) {
       toast('Sin conexión: mostrando los últimos precios guardados.');
       updateMeta();
     } else {
       setStatus('No se pudieron descargar los precios', true);
-      showEmpty('No hay conexión con el servidor del Ministerio.<br>Comprueba tu conexión y pulsa ⟳ para reintentar.');
     }
+    render();
+  }
+}
+
+/* Al ampliar el radio o cambiar de municipio puede faltar alguna provincia. */
+async function asegurarZona() {
+  if (state.origin && !cubre(state, zonaNecesaria())) {
+    $('#hero').classList.add('hidden');
+    $('#resumen').classList.add('hidden');
+    $('#empty').classList.add('hidden');
+    $('#list').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+    await loadData();
+  } else {
+    render();
   }
 }
 
@@ -454,10 +517,12 @@ function applyDataset(d) {
   state.fecha = d.fecha || '';
   state.fetchedAt = d.fetchedAt || 0;
   state.via = d.via || '';
+  state.provs = d.provs || null;
 }
 
 const VIA_LABEL = {
   ministerio: 'API del Ministerio',
+  'ministerio-alt': 'API del Ministerio',
   snapshot: 'snapshot horario de este repositorio',
   corsproxy: 'Ministerio vía corsproxy.io',
   allorigins: 'Ministerio vía allorigins.win',
@@ -467,7 +532,7 @@ const VIA_LABEL = {
 function updateMeta() {
   const when = state.fetchedAt ? new Date(state.fetchedAt).toLocaleString('es-ES') : '—';
   $('#dataMeta').innerHTML =
-    `${state.stations.length.toLocaleString('es-ES')} estaciones · ` +
+    `${state.stations.length.toLocaleString('es-ES')} estaciones${state.provs ? ' en tu zona' : ''} · ` +
     `Publicado por el Ministerio: <strong>${state.fecha || '—'}</strong><br>` +
     `Descargado en este dispositivo: ${when}` +
     (state.via ? `<br>Origen: ${VIA_LABEL[state.via] || state.via}` : '');
@@ -565,6 +630,10 @@ function render() {
 
   if (!state.origin) {
     showEmpty('Necesitamos saber dónde estás.<br>Permite la ubicación o busca tu municipio en <strong>Ajustes</strong>.');
+    return;
+  }
+  if (!rows.length && !cubre(state, zonaNecesaria())) {
+    showEmpty('No se han podido descargar los precios de esta zona.<br>Comprueba tu conexión y pulsa ⟳ para reintentar.');
     return;
   }
   if (!rows.length) {
@@ -1303,11 +1372,25 @@ function drawMap() {
 
 /* ---------- 11. Búsqueda por municipio ---------- */
 
-function searchTowns(q) {
+/* Los municipios salen del catálogo del repositorio, no de los precios: con la
+   descarga por provincias sólo tenemos las estaciones de alrededor. Se baja la
+   primera vez que se usa el buscador. */
+let catalogoP = null;
+function cargarCatalogo() {
+  catalogoP = catalogoP || grab('data/stations.csv', 'text').then(txt => {
+    const filas = parseCsv(txt), c = filas.shift();
+    const [m, p, la, lo] = ['municipio', 'provincia', 'lat', 'lon'].map(n => c.indexOf(n));
+    return filas.map(r => ({ town: titleCase(r[m]), prov: titleCase(r[p]), lat: dec(r[la]), lon: dec(r[lo]) }))
+      .filter(x => x.lat !== null && x.lon !== null);
+  }).catch(() => { catalogoP = null; return state.stations; });
+  return catalogoP;
+}
+
+function searchTowns(q, catalogo = state.stations) {
   const needle = q.trim().toLowerCase();
   if (needle.length < 3) return [];
   const acc = new Map();
-  for (const s of state.stations) {
+  for (const s of catalogo) {
     const key = s.town + '|' + s.prov;
     if (!s.town.toLowerCase().includes(needle)) continue;
     let e = acc.get(key);
@@ -1333,7 +1416,7 @@ function wire() {
     state.fuel = e.target.value; save('fr.fuel', state.fuel); render();
   });
   $('#radiusSelect').addEventListener('change', e => {
-    state.radius = Number(e.target.value); save('fr.radius', state.radius); render();
+    state.radius = Number(e.target.value); save('fr.radius', state.radius); asegurarZona();
   });
 
   document.querySelectorAll('.chip[data-sort]').forEach(btn => {
@@ -1381,12 +1464,14 @@ function wire() {
   });
 
   let tTimer;
+  $('#townInput').addEventListener('focus', () => { cargarCatalogo(); });
   $('#townInput').addEventListener('input', e => {
     clearTimeout(tTimer);
     const q = e.target.value;
-    tTimer = setTimeout(() => {
+    tTimer = setTimeout(async () => {
       const box = $('#townResults');
-      const hits = searchTowns(q);
+      const hits = searchTowns(q, await cargarCatalogo());
+      if ($('#townInput').value !== q) return;      // ya ha seguido escribiendo
       box.innerHTML = '';
       hits.forEach(h => {
         const b = document.createElement('button');
@@ -1395,7 +1480,7 @@ function wire() {
           state.origin = { lat: h.lat, lon: h.lon, label: h.town, manual: true };
           box.innerHTML = '';
           document.querySelector('.tab[data-panel="panelList"]').click();
-          render();
+          asegurarZona();
           toast('Centro de búsqueda: ' + h.town);
         });
         box.appendChild(b);
@@ -1464,12 +1549,14 @@ async function init() {
 
   $('#list').innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
 
-  // Ubicación, precios y descuentos en paralelo: lo que llegue primero adelanta
-  // trabajo. El fichero de descuentos pesa unos pocos KB y nunca bloquea nada:
+  // La posición va primero porque decide qué provincias se piden. El fichero de descuentos pesa unos pocos KB y nunca bloquea nada:
   // si falla, la app funciona igual con los precios oficiales.
   const [pos] = await Promise.all([
-    locate(),
-    loadData(),
+    locate().then(async p => {
+      if (p) state.origin = p;
+      await loadData();
+      return p;
+    }),
     (typeof Promos !== 'undefined' ? Promos.init(grab) : Promise.resolve())
   ]);
   // El registro oficial es un extra de Ajustes: ni bloquea ni se espera.
@@ -1479,9 +1566,7 @@ async function init() {
   construirPromos();
   sincronizarPromos();
 
-  if (pos) {
-    state.origin = pos;
-  } else {
+  if (!pos && !state.origin) {
     setStatus('Sin ubicación — busca tu municipio en Ajustes', true);
   }
   updateMeta();

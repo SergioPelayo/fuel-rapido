@@ -457,6 +457,10 @@ const FUELS = [ ... ];                    // orden del desplegable de combustibl
   - Apple Maps: `https://maps.apple.com/?daddr=${s.lat},${s.lon}&dirflg=d`
 - **Depósito y consumo por defecto**: pestaña *Ajustes* de la propia app (se guardan en el dispositivo).
 
+Desde la 1.9.2 la app descarga sólo las provincias del radio elegido (`zonas.js`, que se
+regenera con `npm run zonas`). La captura horaria se hace desde un servidor en España
+con `scripts/capturar.sh`, porque el Ministerio no acepta conexiones de fuera.
+
 Después de cambiar `app.js`, `styles.css` o `sw.js`, sube también una versión nueva
 en `sw.js` (`const VERSION = 'fuel-rapido-v2'`) para que los móviles que ya la
 tengan instalada se actualicen.

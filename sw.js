@@ -2,13 +2,14 @@
    Sólo cachea el "esqueleto" de la app (mismo origen). Los precios se guardan
    aparte en IndexedDB, así que la app abre y funciona sin cobertura. */
 
-const VERSION = 'fuel-rapido-v13';
+const VERSION = 'fuel-rapido-v14';
 const SHELL = [
   './',
   './index.html',
   './mercado.html',
   './styles.css',
   './app.js',
+  './zonas.js',
   './marcas.js',
   './promos.js',
   './promociones.json',

@@ -757,6 +757,36 @@ function check(name, cond, extra = '') {
         aviso3.includes(diaAyer), aviso3.trim().slice(0, 80));
   await ctx3.close();
 
+  console.log('\n--- Descarga por provincias (1.9.2) ---');
+  const ctx4 = await browser.newContext({
+    permissions: ['geolocation'],
+    geolocation: { latitude: 36.1408, longitude: -5.4562 },
+    locale: 'es-ES', timezoneId: 'Europe/Madrid', viewport: { width: 400, height: 860 }
+  });
+  let pedidas = [], caidas = false;
+  await ctx4.route('**/ServiciosRESTCarburantes/**', r => {
+    pedidas.push(r.request().url());
+    return caidas ? r.abort() : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock) });
+  });
+  await ctx4.route('**tile.openstreetmap.org**', r => r.abort());
+  await ctx4.route(/corsproxy|allorigins|codetabs/, r => r.abort());
+  const page4 = await ctx4.newPage();
+  await page4.goto(`http://localhost:${PORT}/index.html`);
+  await page4.waitForSelector('#hero:not(.hidden)', { timeout: 20000 });
+  check('Sólo pide provincias, nunca España entera', pedidas.length > 0 && pedidas.every(u => /FiltroProvincia/.test(u)), pedidas.length + ' peticiones');
+  check('Entre ellas Cádiz', pedidas.some(u => /FiltroProvincia\/11$/.test(u)));
+  check('No duplica estaciones al juntar provincias', await page4.evaluate(() => new Set(state.stations.map(s => s.id)).size === state.stations.length));
+  pedidas = [];
+  await page4.selectOption('#radiusSelect', '100');
+  await page4.waitForTimeout(500);
+  check('Al ampliar el radio pide las que faltan', pedidas.some(u => /FiltroProvincia\/29$/.test(u)), pedidas.length + ' peticiones');
+  caidas = true;
+  await page4.route('**/data/prices.csv', r => r.abort());
+  await page4.evaluate(async () => { state.origin = { lat: 40.4168, lon: -3.7038, label: 'Madrid', manual: true }; await asegurarZona(); });
+  const vacio4 = await page4.textContent('#empty');
+  check('Si falla la zona nueva lo dice, no afirma que no haya gasolineras', /No se han podido descargar/.test(vacio4), vacio4.slice(0, 60));
+  await ctx4.close();
+
   console.log('\n--- Aviso de datos viejos ---');
   const fechaOrig = await page.evaluate(() => state.fecha);
   const probarEdad = async dias => await page.evaluate(d => {
