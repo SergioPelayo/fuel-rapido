@@ -1,18 +1,20 @@
 {
-  "fechaMinisterio": "02/12/2026 6:05:03",
-  "capturado": "2026-12-02T05:05:26.773Z",
-  "estaciones": 11510,
-  "cambiosEnEstaCaptura": 15094,
-  "estacionesNuevas": 13,
+  "fechaMinisterio": "26/12/2026 10:43:05",
+  "capturado": "2026-12-26T09:43:09.016Z",
+  "estaciones": 11481,
+  "cambiosEnEstaCaptura": 36495,
+  "estacionesNuevas": 88,
   "primeraCaptura": false,
-  "seriesActualizadas": 5270,
-  "estadisticasCalculadas": 38242,
+  "seriesActualizadas": 11357,
+  "estadisticasCalculadas": 38064,
   "mercado": {
     "nacional": 5,
     "provincias": 257,
-    "marcas": 138
+    "marcas": 137
   },
   "diasSerie": 90,
-  "fuente": "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
+  "origen": "ministerio-alt",
+  "diaHistorico": null,
+  "fuente": "https://energia.serviciosmin.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/",
   "licencia": "Datos del Ministerio para la Transición Ecológica y el Reto Demográfico. Reutilización citando fuente y fecha de actualización."
 }
