@@ -1,0 +1,36 @@
+name: Vigilar la captura de precios
+
+# La captura la hace el VPS cada hora (scripts/capturar.sh). Esto sólo mira la
+# fecha del último dato: si es viejo, la ejecución falla y GitHub manda el correo.
+on:
+  schedule:
+    - cron: '23 */6 * * *'      # cuatro veces al día (hora UTC)
+  workflow_dispatch:
+    inputs:
+      horas:
+        description: 'Antigüedad máxima en horas (0 para probar el aviso)'
+        default: '6'
+
+permissions:
+  contents: read
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: data/meta.json
+          sparse-checkout-cone-mode: false
+      - name: Comprobar la fecha del último dato
+        env:
+          HORAS: ${{ inputs.horas || '6' }}
+        run: |
+          capturado=$(jq -er .capturado data/meta.json)
+          minutos=$(( ($(date +%s) - $(date -d "$capturado" +%s)) / 60 ))
+          echo "Última captura: $capturado (hace $minutos min)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$minutos" -gt $(( HORAS * 60 )) ]; then
+            echo "::error::La captura del VPS lleva $minutos minutos sin subir datos. Mira /var/log/fuel-rapido.log en el servidor."
+            exit 1
+          fi
