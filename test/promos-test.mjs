@@ -32,7 +32,8 @@ function check(name, cond, extra = '') {
 const ids = () => Promos.programas().map(p => p.id).sort().join(',');
 
 console.log('--- El fichero de datos ---');
-check('promociones.json es la v1.3', FICHERO._version === '1.3', FICHERO._version);
+check('promociones.json lleva versión y es la última de _cambios',
+      FICHERO._cambios[0].startsWith(FICHERO._version + ' '), FICHERO._version);
 check('Cada programa declara con qué plan oficial se contrasta, o que no consta',
       FICHERO.programas.every(p => p.oficial && 'nombre' in p.oficial && p.oficial.nota));
 check('Trae los seis programas', FICHERO.programas.length === 6, String(FICHERO.programas.length));
@@ -135,25 +136,30 @@ check('Ballenoil no promete céntimos, sino su euro de bienvenida', (() => {
 })());
 
 console.log('\n--- Lo caducado pierde las cifras, NO el nombre ---');
+const FIN_WAYLET = FICHERO.programas.find(p => p.id === 'waylet').caduca;
+const TRAS_WAYLET = new Date(Date.parse(FIN_WAYLET) + 86400000).toISOString().slice(0, 10);
+
 /* Esto es la cicatriz del 1 de diciembre de 2026: la campaña de Waylet vencía
    el 30 de noviembre y Repsol se borró entera de la app, programa incluido.
    Caducar sólo puede retirar las cifras. */
-Promos.cargar(FICHERO, '2026-12-05');
+Promos.cargar(FICHERO, TRAS_WAYLET);
 const pend = () => Promos.pendientes().map(p => p.id).join(',');
-check('El 5 de diciembre Waylet ya no lleva cifras (la campaña acabó el 30/11)',
+check('Al día siguiente de acabar su campaña, Waylet ya no lleva cifras',
       !Promos.programas().some(p => p.id === 'waylet'), ids());
 check('PERO SIGUE NOMBRADO, como pendiente de revisión',
       Promos.pendientes().some(p => p.id === 'waylet' && /Waylet/.test(p.nombre)), pend());
 check('Con la fecha en que acabó su campaña',
-      Promos.pendientes().find(p => p.id === 'waylet').caduca === '2026-11-30');
+      Promos.pendientes().find(p => p.id === 'waylet').caduca === FIN_WAYLET);
 check('Y no se cuela entre los ocultos: eso es para lo no verificado',
-      !Promos.ocultos('2026-12-05').some(o => /Waylet/.test(o.nombre)),
-      JSON.stringify(Promos.ocultos('2026-12-05')));
+      !Promos.ocultos(TRAS_WAYLET).some(o => /Waylet/.test(o.nombre)),
+      JSON.stringify(Promos.ocultos(TRAS_WAYLET)));
 check('Al perder las cifras, se limpia del perfil del usuario', !Promos.activo('waylet'));
 check('REPSOL deja de emparejar, así que no toca ningún precio', Promos.para('REPSOL') === null);
-check('Moeve gow sigue con cifras hasta el 31/12', Promos.programas().some(p => p.id === 'moeve_gow'));
-Promos.cargar(FICHERO, '2027-01-05');
-check('El 5 de enero Moeve gow pierde las cifras', !Promos.programas().some(p => p.id === 'moeve_gow'), ids());
+const FIN_MOEVE = FICHERO.programas.find(p => p.id === 'moeve_gow').caduca;
+Promos.cargar(FICHERO, FIN_MOEVE);
+check('Moeve gow lleva cifras hasta el último día de su campaña', Promos.programas().some(p => p.id === 'moeve_gow'));
+Promos.cargar(FICHERO, new Date(Date.parse(FIN_MOEVE) + 86400000).toISOString().slice(0, 10));
+check('Al día siguiente Moeve gow pierde las cifras', !Promos.programas().some(p => p.id === 'moeve_gow'), ids());
 check('Y pasa a pendiente, no a desaparecido',
       Promos.pendientes().some(p => p.id === 'moeve_gow'), pend());
 check('Los permanentes aguantan: Mi BP, Mi Energía DISA y Mundo Galp',
@@ -165,12 +171,12 @@ const CONSINVER = JSON.parse(JSON.stringify(FICHERO));
 CONSINVER.programas.push({ id: 'zz', nombre: 'ZZ Prueba', cadena: 'ZZ', rotulos: ['ZZ'],
   confianza: 'sin_confirmar', verificado: null, caduca: null,
   tramos: [{ id: 'base', etiqueta: 'Base', cts: 9 }] });
-Promos.cargar(CONSINVER, '2026-12-05');
+Promos.cargar(CONSINVER, TRAS_WAYLET);
 check('Lo no verificado no lleva cifras', !Promos.programas().some(p => p.id === 'zz'));
 check('Ni se nombra como pendiente', !Promos.pendientes().some(p => p.id === 'zz'), pend());
 check('Sale entre los ocultos, diciendo que está sin verificar',
-      Promos.ocultos('2026-12-05').some(o => o.nombre === 'ZZ Prueba' && /sin verificar/.test(o.motivo)),
-      JSON.stringify(Promos.ocultos('2026-12-05')));
+      Promos.ocultos(TRAS_WAYLET).some(o => o.nombre === 'ZZ Prueba' && /sin verificar/.test(o.motivo)),
+      JSON.stringify(Promos.ocultos(TRAS_WAYLET)));
 
 console.log('\n--- La app avisa cuando la revisión se queda vieja ---');
 Promos.cargar(FICHERO, '2026-11-02');

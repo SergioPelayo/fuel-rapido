@@ -1,6 +1,6 @@
 {
-  "_version": "1.3",
-  "_generado": "2026-11-06",
+  "_version": "1.4",
+  "_generado": "2026-12-26",
   "_aviso": "Condiciones recopiladas de las webs oficiales de cada programa. NO son precios garantizados: dependen de a qué se haya acogido cada usuario. La app debe mostrarlas como aviso, nunca sumarlas al precio oficial del Ministerio.",
   "_confianza": {
     "alta": "verificado en fuente oficial de la cadena, con cifras y condiciones explícitas",
@@ -14,6 +14,7 @@
     "proxima_prevista": "2026-12-02"
   },
   "_cambios": [
+    "1.4 (2026-12-26): Waylet prorrogado del 30/11/2026 al 10/01/2027, con los mismos tramos (10/20/30/40, ya duplicados) y los 5 cts de la Tarjeta Waylet hasta esa misma fecha. Verificado en repsol.es y en la nota de prensa del 25/11/2026. Sólo se ha revisado Waylet: _revision.ultima no cambia.",
     "1.3 (2026-11-02): Waylet y Moeve gow prorrogados, ninguno caducado. Repsol mueve el duplicar saldo del 31/10 al 30/11/2026 y con ello la Tarjeta Waylet deja de estar caducada; se separan los dos seguros del comparador (coche y hogar, 5 cts cada uno) y se documenta que los tramos 10/20/30/40 son los YA DUPLICADOS. Moeve amplía «Estamos Contigo» al 31/12/2026 y baja a confianza media: moeve.com bloquea la lectura automática y la única fuente sigue siendo prensa. miBP y Mi Energía DISA se confirman sin cambio de cifras, con más topes y condiciones literales. Mundo Galp entra por fin: por primera vez hay cifra por litro en fuente oficial viva (Anexo I: «10 cent/litro en combustibles Evologic, HVO y GLP», «5 cent/litro en el resto de productos»). Por decisión de Sergio del 06/11/2026 pasa de sin_confirmar a media con un único tramo de 10 cts para Evologic, HVO y GLP; el de 5 cts se deja fuera porque no nombra gasolina ni gasóleo, y el mecanismo sigue sin constar. Ballenoil sin cambios: su web también ha dejado de permitir la lectura automática.",
     "1.2 (2026-10-18): cada programa declara con qué plan del registro oficial del Ministerio se contrasta (campo oficial), o null si no consta. Waylet, Moeve gow, Mundo Galp y Ballenoil NO figuran en ese registro: comprobado sobre los 84 planes publicados en el Geoportal.",
     "1.1 (2026-10-17): Shell resuelto. El programa vigente en España no es Shell GO+ sino Mi Energía DISA, de Grupo DISA, licenciatario de Shell en España; verificado 5 y 3 cts/L. Entrada shell_go sustituida por mi_energia_disa, con rótulos SHELL y DISA. Galp sigue sin confirmar, con motivo documentado mejor: su app ya solo habla de puntos canjeables, no de céntimos por litro.",
@@ -66,22 +67,22 @@
         {
           "etiqueta": "Tarjeta Waylet (promo)",
           "cts": 5,
-          "caduca": "2026-11-30"
+          "caduca": "2027-01-10"
         }
       ],
       "topes": "No se publican máximos de litros ni de importe. El saldo sólo caduca si se da de baja en Waylet o si no hace ninguna transacción con Waylet durante 12 meses. Quedan excluidos los pagos con tarjetas Solred.",
-      "caduca": "2026-11-30",
-      "caduca_nota": "Caduca la promoción de duplicar saldo, no el programa base. Prorrogada del 31/10/2026 al 30/11/2026.",
+      "caduca": "2027-01-10",
+      "caduca_nota": "Caduca la promoción de duplicar saldo, no el programa base. Prorrogada del 30/11/2026 al 10/01/2027 (nota de prensa de Repsol del 25/11/2026).",
       "confianza": "alta",
       "fuente": "https://www.repsol.es/particulares/vehiculos/estaciones-de-servicio/promociones/duplica-tu-saldo-waylet/",
-      "verificado": "2026-11-02",
+      "verificado": "2026-12-26",
       "incidencias": [
-        "PRÓRROGA CONFIRMADA en fuente oficial: «Consigue el doble de saldo en Waylet en repostajes hasta el 30/11 y 5 cts./l más pagando con la Tarjeta Waylet» y «Todos los días hasta el 30/11 duplica tu saldo pagando con Waylet tus repostajes». La nota de prensa de Repsol del 27/10/2026 lo respalda: «La compañía mantendrá hasta el próximo 30 de noviembre los descuentos en carburantes para sus clientes particulares y profesionales».",
-        "La propia web arrastra el 31/10 en cuatro sitios: el paso «¿Cómo funciona?» sigue diciendo «Hasta el 31/10, todos los días ¡hasta 55 cts./l con tus repostajes!», la meta descripción de la promoción, la página de la Tarjeta Waylet («*Promoción válida todos los días desde 28/08 hasta el 31/10») y la página explicativa del saldo («hasta el 31 de octubre de 2026»). Se toma el 30/11 por ser la fecha del cuerpo de la promoción y de la nota de prensa.",
+        "PRÓRROGA CONFIRMADA en fuente oficial el 26/12/2026: la página de la promoción dice «Todos los días hasta el 10 de enero inclusive» y la nota de prensa del 25/11/2026, «hasta el próximo 10 de enero de 2027». Un paso de la página arrastra todavía «Hasta el 30/11»; se toma el 10/01 por coincidir en las otras dos fuentes.",
+        "RESUELTO el desdoble base/duplicado: la promoción presenta 10 cts (antes 5) para sólo coche y 20 (antes 10) con luz. Los tramos registrados son los YA DUPLICADOS. El programa base es 5/10/15/20: repsol.es/particulares/asesoramiento-consumo/descuento-en-combustible da 5, 10 y 15 cts/L para los tres primeros niveles. Si el 10/01 no hay prórroga, las cifras a registrar son ésas.",
+        "La OCU (agosto de 2026) recoge un límite de 3.000 litros al año para los 5 cts de la Visa Waylet. No se ha visto en fuente de la cadena.",
+        "Las bases legales (duplica-saldo-diciembre-2026.pdf) no se han leído. Si hay topes de litros o de importe, estarán ahí.",
         "El techo anunciado sigue siendo contradictorio: 20 cts en el título y la meta de la página de asesoramiento, 40 en la tabla de energías («En Repsol te damos hasta 40 cts./l de saldo en Waylet»), 45 en el titular de la Tarjeta Waylet y 55 en la promoción («Si añades seguros y la nueva tarjeta Waylet a tus energías contratadas, podrás conseguir hasta 55 cts./l»). Cuadra como 40 + 5 tarjeta + 5 seguro de coche + 5 seguro de hogar, pero ninguna página lo dice así.",
-        "AVISO PARA LA PRÓXIMA REVISIÓN: la promoción dice «Si eres miembro de Waylet, en vez de 5 cts./ l ahora ahorras 10 cts./l en saldo» y «Si tienes la luz con Repsol, en vez de 10 cts./l ahorras 20 cts./l». Es decir, los tramos 10/20/30/40 que registramos son los YA DUPLICADOS, y el programa base fuera de promoción sería 5/10/15/20. No se registra ese desdoble porque la página de asesoramiento publica 10/20/30/40 como tarifa normal y las dos lecturas conviven sin aclararse. Si el 30/11 no hay prórroga, hay que resolverlo antes de volver a mostrar cifra.",
         "El saldo procedente de las energías contratadas puede estar más limitado que el resto: la página del saldo dice en sus preguntas que es «únicamente para repostajes y recargas», mientras el cuerpo de la misma página lo da por gastable en lavados, tienda, aparcamiento SER y tarjetas regalo.",
-        "Las bases legales de la promoción (PDF duplica-saldo-noviembre-2026.pdf) no se han leído. Si hay topes de litros o de importe, estarán ahí.",
         "Los 45 cts/L que cita la prensa para flotas son otro público: la nota de prensa da a transportistas y autónomos con tarjeta Solred «un descuento automático en su factura de al menos 10 céntimos por litro», mientras la web de particulares habla de 5 cts/L adicionales en factura. Fuera del alcance de la app."
       ],
       "oficial": {
