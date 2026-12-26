@@ -94,6 +94,8 @@ function check(name, cond, extra = '') {
   const DIA = d => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10);
   const PROMOS_FIX = (() => {
     const j = JSON.parse(fs.readFileSync(path.join(ROOT, 'promociones.json'), 'utf8'));
+    // Cifras fijas para Waylet: las reales cambian con cada campaña.
+    j.programas.find(p => p.id === 'waylet').tramos.forEach((t, i) => { t.cts = 10 * (i + 1); });
     j.programas.forEach(p => { if (p.caduca) p.caduca = DIA(60); p.confianza = p.confianza || 'alta'; });
     j.programas.push({
       id: 'zz_caducado', nombre: 'ZZ Caducado', cadena: 'ZZ Pruebas', rotulos: ['ZZ CADUCADO'],
@@ -419,7 +421,7 @@ function check(name, cond, extra = '') {
   const cifrasTrasContraste = await page.evaluate(() =>
     [Promos.programa('mibp').tramos[0].cts, Promos.programa('mi_energia_disa').tramos[0].cts]);
   check('EL CONTRASTE NO TOCA NINGUNA CIFRA MOSTRADA',
-        cifrasTrasContraste[0] === 3 && cifrasTrasContraste[1] === 5, cifrasTrasContraste.join('/'));
+        cifrasTrasContraste[0] === PROMOS_FIX.programas.find(p => p.id === 'mibp').tramos[0].cts && cifrasTrasContraste[1] === PROMOS_FIX.programas.find(p => p.id === 'mi_energia_disa').tramos[0].cts, cifrasTrasContraste.join('/'));
 
   const txtBox = await page.textContent('#promosBox');
 

@@ -1096,6 +1096,7 @@ function promoFicha(r) {
     if (a.tipoNota) lineas.push(a.tipoNota);
     if (a.requiere) lineas.push('Requiere: ' + a.requiere);
     if (a.topes) lineas.push('Límites: ' + a.topes);
+    if (a.campanaAcabo) lineas.push('Su última campaña acabó el ' + a.campanaAcabo.split('-').reverse().join('/') + '. Estas son sus cifras de siempre.');
     if (a.caduca) lineas.push('La campaña caduca el ' + a.caduca.split('-').reverse().join('/') + '.');
     lineas.push(`Condiciones revisadas a mano el ${Promos.fecha(a.verificado)}. Confírmalas en la app de la cadena.`);
   } else {
@@ -1165,7 +1166,7 @@ function construirPromos() {
     cab.append(chk, tit);
     fila.appendChild(cab);
 
-    if (Promos.activo(p.id) && p.tramos && p.tramos.length > 1) {
+    if (Promos.activo(p.id) && p.tramos && (p.tramos.length > 1 || (p.tramos.length && !p.tramos.some(t => t.id === Promos.elegido(p.id))))) {
       const sel = document.createElement('select');
       sel.className = 'select promo-sel';
       sel.dataset.tramo = p.id;
@@ -1177,6 +1178,7 @@ function construirPromos() {
         sel.appendChild(o);
       });
       sel.value = Promos.elegido(p.id) || p.tramos[0].id;
+      if (!p.tramos.some(t => t.id === Promos.elegido(p.id))) sel.selectedIndex = -1;
       fila.appendChild(sel);
     }
 
@@ -1184,7 +1186,9 @@ function construirPromos() {
       const cond = document.createElement('p');
       cond.className = 'promo-cond';
       const a = Promos.aviso(p.rotulos[0]);
-      cond.textContent = [a && a.tipoNota, a && a.topes && 'Límites: ' + a.topes]
+      const f = d => d.split('-').reverse().join('/');
+      cond.textContent = [p.caduca ? `Campaña hasta el ${f(p.caduca)}.` : p.campanaAcabo ? `Campaña terminada el ${f(p.campanaAcabo)}: cifras de siempre.` : '',
+        a && !a.cts && p.tramos.length ? 'Tu nivel no tiene descuento ahora mismo.' : '', a && a.tipoNota, a && a.topes && 'Límites: ' + a.topes]
         .filter(Boolean).join(' ');
       if (cond.textContent) fila.appendChild(cond);
     }

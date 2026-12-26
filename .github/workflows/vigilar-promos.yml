@@ -1,0 +1,30 @@
+name: Vigilar las rebajas
+
+# Una vez al día. Si una campaña está a 3 días de caducar, ya ha caducado o la
+# revisión automática ha dejado de pasar, falla y GitHub manda el correo.
+on:
+  schedule:
+    - cron: '41 6 * * *'
+  workflow_dispatch:
+    inputs:
+      dias:
+        description: 'Días de antelación (60 para probar el aviso)'
+        default: '3'
+
+permissions:
+  contents: read
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            promociones.json
+            scripts/vigilar-promos.mjs
+          sparse-checkout-cone-mode: false
+      - run: node scripts/vigilar-promos.mjs
+        env:
+          FUEL_DIAS: ${{ inputs.dias || '3' }}

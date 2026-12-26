@@ -93,6 +93,18 @@ const Promos = (() => {
     return verificado(p) && caducado(p, ref);
   }
 
+  /* Campaña terminada, pero con cifras de siempre conocidas («base»): el
+     programa sigue vigente con ellas. Así nadie pierde Repsol o BP el día que
+     acaba una promoción, ni se le promete lo que ya no dan. */
+  function trasCampana(p, ref) {
+    if (!verificado(p) || !caducado(p, ref) || !p.base || !(p.base.tramos || []).length) return p;
+    return {
+      ...p, ...p.base,
+      extras: (p.extras || []).filter(e => !(e.caduca && e.caduca < ref)),
+      caduca: null, campanaAcabo: p.caduca
+    };
+  }
+
   function motivoOculto(p, ref) {
     if (!verificado(p)) return 'sin verificar';
     if (caducado(p, ref)) return 'campaña caducada el ' + fecha(p.caduca);
@@ -108,14 +120,16 @@ const Promos = (() => {
 
     const algoQueContar = p => (p.tramos && p.tramos.length) || (p.extras && p.extras.length);
 
-    lista  = datos.programas.filter(p => vigente(p, ref)).filter(algoQueContar);
-    espera = datos.programas.filter(p => esPendiente(p, ref)).filter(algoQueContar)
+    const alDia = datos.programas.map(p => trasCampana(p, ref));
+    lista  = alDia.filter(p => vigente(p, ref)).filter(algoQueContar);
+    espera = alDia.filter(p => esPendiente(p, ref)).filter(algoQueContar)
       .map(p => ({ id: p.id, nombre: p.nombre, cadena: p.cadena, caduca: p.caduca }));
 
-    // Limpiamos del perfil lo que ya no existe o ha dejado de ser mostrable
+    // Limpiamos del perfil lo que ya no existe. Lo pendiente NO se borra: cuando
+    // se renueve la campaña, el usuario recupera su elección sin hacer nada.
     let toco = false;
     for (const id in perfil) {
-      if (!lista.some(p => p.id === id)) { delete perfil[id]; toco = true; }
+      if (!lista.some(p => p.id === id) && !espera.some(p => p.id === id)) { delete perfil[id]; toco = true; }
     }
     if (toco) guardarPerfil();
     return lista;
@@ -164,7 +178,7 @@ const Promos = (() => {
     return null;
   }
 
-  const activo  = id => Object.prototype.hasOwnProperty.call(perfil, id);
+  const activo  = id => Object.prototype.hasOwnProperty.call(perfil, id) && lista.some(p => p.id === id);
   const elegido = id => perfil[id] || null;
 
   function programa(id) { return lista.find(p => p.id === id) || null; }
@@ -192,14 +206,16 @@ const Promos = (() => {
   function olvidar() { perfil = {}; guardarPerfil(); }
 
   const nada = { n: 0 };
-  const cuantos = () => Object.keys(perfil).length;
+  const cuantos = () => Object.keys(perfil).filter(activo).length;
 
   /* El aviso de una estación, ya filtrado por lo que el usuario tiene activo.
      Devuelve null si no hay nada que decirle. */
   function aviso(rotulo) {
     const p = para(rotulo);
     if (!p || !activo(p.id)) return null;
-    const t = tramo(p, elegido(p.id));
+    // Si su tramo no existe en las cifras de ahora, no le damos el de otro.
+    const suyo = elegido(p.id);
+    const t = (p.tramos || []).some(x => x.id === suyo) || suyo === '_' ? tramo(p, suyo) : null;
     const fijos = (p.extras || []).filter(e => e.euros);
 
     return {
@@ -217,6 +233,7 @@ const Promos = (() => {
       requiere: p.requiere || '',
       topes: p.topes || '',
       caduca: p.caduca || null,
+      campanaAcabo: p.campanaAcabo || null,
       extras: p.extras || [],
       fuente: p.fuente || '',
       verificado: p.verificado || '',
@@ -292,7 +309,8 @@ const Promos = (() => {
     if (!hayOficiales()) return [];
     return lista.map(p => {
       const enl = p.oficial || {};
-      const nuestras = (p.tramos || []).map(t => t.cts).filter(n => typeof n === 'number');
+      // El registro declara el programa permanente, no las campañas.
+      const nuestras = ((p.base || p).tramos || []).map(t => t.cts).filter(n => typeof n === 'number');
 
       if (!enl.nombre) {
         return { id: p.id, nombre: p.nombre, estado: 'no_consta', nuestrasCts: nuestras, oficialCts: null, nota: enl.nota || '' };

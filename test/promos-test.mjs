@@ -46,21 +46,21 @@ check('Ningún rótulo pertenece a dos programas', (() => {
   return Object.values(v).every(n => n === 1);
 })());
 
-console.log('\n--- Qué se muestra hoy (02/11/2026) ---');
-Promos.cargar(FICHERO, '2026-11-02');
+const HOY = FICHERO._revision.ultima;
+const P = id => FICHERO.programas.find(p => p.id === id);
+const mas = (d, n) => new Date(Date.parse(d) + n * 86400000).toISOString().slice(0, 10);
+check('Toda campaña con fecha trae sus cifras de siempre, para cuando acabe',
+      FICHERO.programas.every(p => !p.caduca || (p.base && p.base.tramos.length && /^https?:/.test(p.base.fuente))));
+check('Las cifras de siempre nunca superan a las de la campaña',
+      FICHERO.programas.every(p => !p.caduca || p.base.tramos.every(b => {
+        const c = p.tramos.find(t => t.id === b.id); return !c || b.cts <= c.cts; })));
+
+console.log('\n--- Qué se muestra el día de la última revisión ---');
+Promos.cargar(FICHERO, HOY);
 check('Se muestran los seis programas', Promos.programas().length === 6, ids());
-check('Mundo Galp ya entra: subió a confianza media en la revisión del 02/11',
-      Promos.programas().some(p => p.id === 'mundo_galp'), ids());
-check('Pero no se declara inmediato, porque su mecanismo no consta',
-      Promos.programa('mundo_galp').tipo === 'desconocido', Promos.programa('mundo_galp').tipo);
-check('Y sólo promete la gama premium, que es la única cifra inequívoca del Anexo I',
-      Promos.programa('mundo_galp').tramos.length === 1 &&
-      /Evologic/.test(Promos.programa('mundo_galp').tramos[0].etiqueta),
-      JSON.stringify(Promos.programa('mundo_galp').tramos));
 check('Ballenoil entra aunque no tenga tramos, porque tiene promoción fija',
       Promos.programas().some(p => p.id === 'ballenoil'));
-check('Hoy no hay nada oculto: ni sin verificar ni caducado',
-      Promos.ocultos('2026-11-02').length === 0, JSON.stringify(Promos.ocultos('2026-11-02')));
+check('No hay nada oculto', Promos.ocultos(HOY).length === 0, JSON.stringify(Promos.ocultos(HOY)));
 
 console.log('\n--- Emparejado de rótulos del Ministerio ---');
 check('REPSOL → Waylet', Promos.para('REPSOL')?.id === 'waylet');
@@ -90,13 +90,14 @@ check('Sin perfil, cero programas elegidos', Promos.cuantos() === 0);
 console.log('\n--- El usuario declara su tramo ---');
 Promos.elegir('waylet', 'coche');
 check('Waylet activado', Promos.activo('waylet') && Promos.cuantos() === 1);
-check('Tramo base: 10 cts', Promos.aviso('REPSOL').cts === 10, String(Promos.aviso('REPSOL').cts));
+const W = Object.fromEntries(P('waylet').tramos.map(t => [t.id, t.cts]));
+check('Tramo de sólo coche', Promos.aviso('REPSOL').cts === W.coche, String(Promos.aviso('REPSOL').cts));
 Promos.elegir('waylet', 'coche_luzygas');
-check('Sube a coche + luz + gas: 30 cts', Promos.aviso('REPSOL').cts === 30, String(Promos.aviso('REPSOL').cts));
+check('Sube a coche + luz + gas', Promos.aviso('REPSOL').cts === W.coche_luzygas && W.coche_luzygas > W.coche, String(Promos.aviso('REPSOL').cts));
 check('El aviso dice qué tramo es', /luz \+ gas/i.test(Promos.aviso('REPSOL').tramo), Promos.aviso('REPSOL').tramo);
 Promos.elegir('waylet', 'inventado');
 check('Un tramo inexistente cae al más bajo, nunca al más alto',
-      Promos.aviso('REPSOL').cts === 10, String(Promos.aviso('REPSOL').cts));
+      Promos.aviso('REPSOL').cts === W.coche, String(Promos.aviso('REPSOL').cts));
 check('El perfil persiste en localStorage', /waylet/.test(almacen.get('fr.promos') || ''), almacen.get('fr.promos'));
 check('Activar Waylet no afecta a otras cadenas', Promos.aviso('CEPSA') === null);
 Promos.elegir('waylet', null);
@@ -111,11 +112,11 @@ Promos.elegir('mundo_galp', 'premium');
 check('Waylet es saldo', Promos.aviso('REPSOL').tipo === 'saldo' && Promos.aviso('REPSOL').inmediato === false);
 check('Moeve gow es saldo', Promos.aviso('CEPSA').inmediato === false);
 check('Mi BP es saldo', Promos.aviso('BP').inmediato === false);
-check('Mi Energía DISA es el único inmediato',
+check('Mi Energía DISA es inmediato',
       Promos.aviso('SHELL').inmediato === true && Promos.aviso('SHELL').tipo === 'inmediato');
-check('Mundo Galp no se cuela como inmediato, y su nota avisa de que no se sabe',
-      Promos.aviso('GALP').inmediato === false && /no consta/i.test(Promos.aviso('GALP').tipoNota),
-      Promos.aviso('GALP').tipoNota.slice(0, 60));
+check('Mundo Galp dice lo que declara el fichero, y si no consta el mecanismo lo avisa',
+      Promos.aviso('GALP').tipo === P('mundo_galp').tipo &&
+      (P('mundo_galp').tipo !== 'desconocido' || /no consta/i.test(Promos.aviso('GALP').tipoNota)));
 check('El aviso explica la naturaleza del descuento',
       /saldo/i.test(Promos.aviso('REPSOL').tipoNota), Promos.aviso('REPSOL').tipoNota.slice(0, 50));
 check('Mi BP arrastra su tope mensual', /24/.test(Promos.aviso('BP').topes), Promos.aviso('BP').topes);
@@ -135,36 +136,44 @@ check('Ballenoil no promete céntimos, sino su euro de bienvenida', (() => {
   return a && a.cts === 0 && a.euros === 1;
 })());
 
-console.log('\n--- Lo caducado pierde las cifras, NO el nombre ---');
-const FIN_WAYLET = FICHERO.programas.find(p => p.id === 'waylet').caduca;
-const TRAS_WAYLET = new Date(Date.parse(FIN_WAYLET) + 86400000).toISOString().slice(0, 10);
-
-/* Esto es la cicatriz del 1 de diciembre de 2026: la campaña de Waylet vencía
-   el 30 de noviembre y Repsol se borró entera de la app, programa incluido.
-   Caducar sólo puede retirar las cifras. */
-Promos.cargar(FICHERO, TRAS_WAYLET);
+console.log('\n--- Al acabar una campaña se pasa a las cifras de siempre ---');
+/* La cicatriz del 1 de diciembre de 2026: la campaña de Waylet acabó el 30 de
+   noviembre y Repsol se borró de la app, con la elección del usuario incluida. */
+const PRUEBA = { _version: 'x', _revision: { ultima: '2030-01-01' }, programas: [
+  { id: 'aa', nombre: 'AA', cadena: 'AA', rotulos: ['AA'], tipo: 'inmediato', confianza: 'alta', verificado: '2030-01-01', caduca: '2030-01-10',
+    tramos: [{ id: 'a', etiqueta: 'A', cts: 10 }, { id: 'b', etiqueta: 'B', cts: 20 }],
+    extras: [{ etiqueta: 'X', cts: 5, caduca: '2030-01-10' }, { etiqueta: 'Y', cts: 5 }],
+    base: { tipo: 'saldo', tramos: [{ id: 'a', etiqueta: 'A', cts: 5 }], fuente: 'https://x' } },
+  { id: 'bb', nombre: 'BB', cadena: 'BB', rotulos: ['BB'], tipo: 'saldo', confianza: 'alta', verificado: '2030-01-01', caduca: '2030-01-10',
+    tramos: [{ id: 'a', etiqueta: 'A', cts: 7 }] }] };
 const pend = () => Promos.pendientes().map(p => p.id).join(',');
-check('Al día siguiente de acabar su campaña, Waylet ya no lleva cifras',
-      !Promos.programas().some(p => p.id === 'waylet'), ids());
-check('PERO SIGUE NOMBRADO, como pendiente de revisión',
-      Promos.pendientes().some(p => p.id === 'waylet' && /Waylet/.test(p.nombre)), pend());
-check('Con la fecha en que acabó su campaña',
-      Promos.pendientes().find(p => p.id === 'waylet').caduca === FIN_WAYLET);
-check('Y no se cuela entre los ocultos: eso es para lo no verificado',
-      !Promos.ocultos(TRAS_WAYLET).some(o => /Waylet/.test(o.nombre)),
-      JSON.stringify(Promos.ocultos(TRAS_WAYLET)));
-check('Al perder las cifras, se limpia del perfil del usuario', !Promos.activo('waylet'));
-check('REPSOL deja de emparejar, así que no toca ningún precio', Promos.para('REPSOL') === null);
-const FIN_MOEVE = FICHERO.programas.find(p => p.id === 'moeve_gow').caduca;
-Promos.cargar(FICHERO, FIN_MOEVE);
-check('Moeve gow lleva cifras hasta el último día de su campaña', Promos.programas().some(p => p.id === 'moeve_gow'));
-Promos.cargar(FICHERO, new Date(Date.parse(FIN_MOEVE) + 86400000).toISOString().slice(0, 10));
-check('Al día siguiente Moeve gow pierde las cifras', !Promos.programas().some(p => p.id === 'moeve_gow'), ids());
-check('Y pasa a pendiente, no a desaparecido',
-      Promos.pendientes().some(p => p.id === 'moeve_gow'), pend());
-check('Los permanentes aguantan: Mi BP, Mi Energía DISA y Mundo Galp',
-      Promos.programas().some(p => p.id === 'mibp') && Promos.programas().some(p => p.id === 'mi_energia_disa') &&
-      Promos.programas().some(p => p.id === 'mundo_galp'), ids());
+Promos.cargar(PRUEBA, '2030-01-10');
+Promos.elegir('aa', 'a'); Promos.elegir('bb', 'a');
+check('El último día sigue la campaña', Promos.cts('AA') === 10 && Promos.aviso('AA').inmediato);
+Promos.cargar(PRUEBA, '2030-01-11');
+check('Al día siguiente, la cifra de siempre', Promos.cts('AA') === 5, String(Promos.cts('AA')));
+check('Con su propio mecanismo', Promos.aviso('AA').inmediato === false);
+check('Sin perder la elección del usuario', Promos.activo('aa') && Promos.elegido('aa') === 'a');
+check('Y dice cuándo acabó la campaña', Promos.aviso('AA').campanaAcabo === '2030-01-10' && Promos.aviso('AA').caduca === null);
+check('Los extras caducados se van y los demás se quedan', Promos.aviso('AA').extras.map(e => e.etiqueta).join() === 'Y');
+Promos.elegir('aa', 'a');
+check('Sin cifras de siempre: ni un céntimo', Promos.cts('BB') === 0 && Promos.para('BB') === null);
+check('Pero sigue nombrado, como pendiente, y no oculto', pend() === 'bb' && Promos.ocultos('2030-01-11').length === 0, pend());
+check('No cuenta como activo mientras tanto', !Promos.activo('bb') && Promos.cuantos() === 1);
+const RENOVADA = JSON.parse(JSON.stringify(PRUEBA));
+RENOVADA.programas.forEach(p => { p.caduca = '2030-02-10'; });
+Promos.cargar(RENOVADA, '2030-01-12');
+check('Al renovarse, la elección vuelve sola', Promos.cts('BB') === 7 && Promos.cts('AA') === 10);
+Promos.elegir('aa', 'b');
+Promos.cargar(PRUEBA, '2030-01-11');
+check('Un nivel que ya no existe no recibe la cifra de otro', Promos.cts('AA') === 0, String(Promos.cts('AA')));
+
+Promos.olvidar();
+for (const p of FICHERO.programas.filter(x => x.caduca)) {
+  Promos.cargar(FICHERO, mas(p.caduca, 1));
+  check(`${p.nombre}: sigue en la app al día siguiente de su campaña`, Promos.programas().some(x => x.id === p.id), ids());
+}
+const TRAS_WAYLET = mas(HOY, 1);
 
 /* Lo no verificado es otra cosa: ni cifras ni nombre. */
 const CONSINVER = JSON.parse(JSON.stringify(FICHERO));
@@ -179,12 +188,12 @@ check('Sale entre los ocultos, diciendo que está sin verificar',
       JSON.stringify(Promos.ocultos(TRAS_WAYLET)));
 
 console.log('\n--- La app avisa cuando la revisión se queda vieja ---');
-Promos.cargar(FICHERO, '2026-11-02');
-check('Hoy la revisión tiene 0 días', Promos.dias('2026-11-02') === 0, String(Promos.dias('2026-11-02')));
-check('A los 30 días aún no avisa', Promos.vencida('2026-12-02') === false);
-check('A los 45 días justos aún no avisa', Promos.vencida('2026-12-17') === false, String(Promos.dias('2026-12-17')));
-check('A los 46 días avisa', Promos.vencida('2026-12-18') === true, String(Promos.dias('2026-12-18')));
-check('Cuenta bien los días', Promos.dias('2026-12-21') === 49, String(Promos.dias('2026-12-21')));
+Promos.cargar(FICHERO, HOY);
+check('Hoy la revisión tiene 0 días', Promos.dias(HOY) === 0, String(Promos.dias(HOY)));
+check('A los 30 días aún no avisa', Promos.vencida(mas(HOY, 30)) === false);
+check('A los 45 días justos aún no avisa', Promos.vencida(mas(HOY, 45)) === false, String(Promos.dias(mas(HOY, 45))));
+check('A los 46 días avisa', Promos.vencida(mas(HOY, 46)) === true, String(Promos.dias(mas(HOY, 46))));
+check('Cuenta bien los días', Promos.dias(mas(HOY, 49)) === 49, String(Promos.dias(mas(HOY, 49))));
 
 console.log('\n--- Si el fichero falta o viene roto, la app no se rompe ---');
 check('Sin fichero, lista vacía', Promos.cargar(null).length === 0 && Promos.hayDatos() === false);
@@ -233,7 +242,7 @@ check('Anota la fecha de lectura', /^\d{4}-\d{2}-\d{2}T/.test(REG._leido), REG._
 check('Y avisa de que el registro no lleva fechas de validez', /no sustituyen/i.test(REG._aviso));
 
 console.log('\n--- Contraste: qué confirma el registro y qué no ---');
-Promos.cargar(FICHERO, '2026-11-02');
+Promos.cargar(FICHERO, HOY);
 check('Sin registro cargado no hay contraste', Promos.contraste().length === 0 && Promos.hayOficiales() === false);
 Promos.cargarOficiales(REG);
 check('Con registro cargado, hay contraste', Promos.hayOficiales() === true);
@@ -250,7 +259,7 @@ check('Ballenoil tampoco', porId.ballenoil.estado === 'no_consta');
 check('Y Mundo Galp tampoco: su oferta base no está declarada al Ministerio',
       porId.mundo_galp.estado === 'no_consta', JSON.stringify(porId.mundo_galp));
 check('El contraste NO altera ninguna cifra mostrada',
-      Promos.programa('mibp').tramos[0].cts === 3 && Promos.programa('mi_energia_disa').tramos[0].cts === 5);
+      ['mibp', 'mi_energia_disa'].every(id => Promos.programa(id).tramos[0].cts === P(id).tramos[0].cts));
 check('Un programa cuyo plan desaparezca del registro se marca para revisar', (() => {
   const recortado = { ...REG, planes: REG.planes.filter(p => p.nombre !== 'Programa miBP') };
   Promos.cargarOficiales(recortado);

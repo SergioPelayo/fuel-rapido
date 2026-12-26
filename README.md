@@ -376,9 +376,14 @@ Pasados **45 días** sin revisar, la app lo advierte sola en *Ajustes* y marca
 cada aviso como «sin revisar». Es el mismo principio que hace creíble el dato de
 precios: convertir un deterioro invisible en uno visible.
 
-Hay una tarea programada que, cada mes, investiga los programas en sus fuentes
-oficiales y propone un fichero actualizado. **No escribe en el repositorio**:
-propone, y la decisión es humana.
+Para que no se pase ninguna rebaja hay tres redes:
+
+1. Una revisión automática dos veces por semana, que mira las fuentes oficiales.
+   Publica sola las prórrogas; si cambia una cifra, lo propone y decide una persona.
+2. `vigilar-promos.yml`, a diario: falla, y GitHub avisa por correo, si una campaña
+   está a 3 días de caducar o si la revisión lleva más de 14 días sin pasar.
+3. El campo `base` de cada programa: sus cifras fuera de campaña. Cuando la campaña
+   acaba, la app pasa a ellas sola y conserva la elección del usuario.
 
 ### Lo que no se hace
 
