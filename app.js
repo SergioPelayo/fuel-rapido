@@ -9,7 +9,10 @@
 /* ---------- 1. Configuración ---------- */
 
 // La misma que package.json y sw.js: hay una prueba que lo vigila.
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.11.0';
+
+// WhatsApp de Pelayo Ingeniería Digital, para el «¿Es tu gasolinera?» de la ficha.
+const WHATSAPP_PID = '34653892295';
 
 const API_URL =
   'https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/';
@@ -861,6 +864,9 @@ function abrirFicha(r) {
   $('#sheetSub').textContent =
     `${s.addr} · ${s.town} · a ${fmtDist(r.dist)}` + (s.sched ? ` · ${s.sched}` : '');
   $('#sheetNav').href = navUrl(s);
+  // Escribe el dueño, no nosotros: sólo se prepara el texto y lo manda él si quiere.
+  $('#sheetDuenio').href = `https://wa.me/${WHATSAPP_PID}?text=` + encodeURIComponent(
+    `Hola, llevo la gasolinera ${s.name} (${s.addr}, ${s.town}) y quiero recibir gratis el informe de precios de mi zona. [Ref. ${s.id}]`);
 
   const cuerpo = $('#sheetCuerpo');
   cuerpo.replaceChildren();

@@ -345,6 +345,9 @@ function check(name, cond, extra = '') {
   check('El veredicto cuadra con la media que muestra su propia tabla',
         esperado.test(veredicto), `${veredicto} (media ${media30.toFixed(4)}, hoy ${hoy})`);
 
+  const duenio = decodeURIComponent(await page.getAttribute('#sheetDuenio', 'href'));
+  check('«¿Es tu gasolinera?» abre WhatsApp con la estación ya escrita',
+        duenio.startsWith('https://wa.me/34653892295?text=') && duenio.includes((await page.textContent('#sheetNombre .nombre')).trim()) && /\[Ref\. \S+\]/.test(duenio), duenio.slice(0, 90));
   await page.screenshot({ path: path.join(__dirname, 'shot-ficha.png'), fullPage: false });
   await page.click('#sheetCerrar');
   await page.waitForTimeout(300);
