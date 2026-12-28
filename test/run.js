@@ -805,6 +805,50 @@ function check(name, cond, extra = '') {
   check('Si falla la zona nueva lo dice, no afirma que no haya gasolineras', /No se han podido descargar/.test(vacio4), vacio4.slice(0, 60));
   await ctx4.close();
 
+  console.log('\n--- Sin ubicación y navegadores internos (1.11.1) ---');
+  const FB = 'Mozilla/5.0 (Linux; Android 14; Pixel 8; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/490.0;]';
+  const abrirSin = async (modo, ua) => {
+    const c = await browser.newContext({ ...(ua ? { userAgent: ua } : {}), locale: 'es-ES',
+      timezoneId: 'Europe/Madrid', viewport: { width: 400, height: 860 } });
+    await c.route('**/ServiciosRESTCarburantes/**', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(mock) }));
+    await c.route('**tile.openstreetmap.org**', r => r.abort());
+    await c.addInitScript(m => {
+      navigator.geolocation.getCurrentPosition = (ok, ko) => {
+        if (m === 'niega') setTimeout(() => ko({ code: 1 }), 50);
+        if (m === 'tarde') setTimeout(() => ok({ coords: { latitude: 36.1408, longitude: -5.4562 } }), 9500);
+      };                                              // 'mudo': no contesta nunca
+    }, modo);
+    const p = await c.newPage();
+    p.on('pageerror', e => errors.push(String(e)));
+    await p.goto(`http://localhost:${PORT}/index.html`);
+    return [c, p];
+  };
+  const [c5, p5] = await abrirSin('mudo', FB);
+  await p5.waitForSelector('#sitioInput', { timeout: 6000 }).catch(() => {});
+  check('Facebook que nunca contesta: sale el buscador, no una pantalla vacía', await p5.locator('#sitioInput').isVisible());
+  check('Y no quedan huecos cargando', await p5.locator('.skeleton').count() === 0);
+  check('Explica cómo abrir en el navegador', /Abrir en el navegador/.test(await p5.textContent('#empty')));
+  await p5.waitForTimeout(1300);
+  await p5.screenshot({ path: path.join(__dirname, 'shot-sin-ubicacion.png') });
+  await p5.fill('#sitioInput', 'linea');
+  await p5.evaluate(() => render());
+  check('Un repintado no borra lo escrito', await p5.inputValue('#sitioInput') === 'linea');
+  await p5.click('#sitioResults button');
+  await p5.waitForSelector('#hero:not(.hidden)', { timeout: 8000 });
+  check('Al elegir municipio salen los precios', await p5.locator('#hero').isVisible() && !(await p5.locator('#empty').isVisible()));
+  await c5.close();
+  const [c6, p6] = await abrirSin('niega');
+  await p6.waitForSelector('#sitioGps', { timeout: 6000 }).catch(() => {});
+  check('Permiso denegado en navegador normal: buscador y botón de ubicación', await p6.locator('#sitioGps').isVisible());
+  check('Sin hablar de otras aplicaciones', !/otra aplicación/.test(await p6.textContent('#empty')));
+  await c6.close();
+  const [c7, p7] = await abrirSin('tarde');
+  await p7.waitForSelector('#sitioInput', { timeout: 9200 }).catch(() => {});
+  check('Permiso sin contestar: el buscador no espera', await p7.locator('#sitioInput').isVisible());
+  await p7.waitForSelector('#hero:not(.hidden)', { timeout: 6000 }).catch(() => {});
+  check('Si la ubicación llega tarde, se aprovecha', await p7.locator('#hero').isVisible());
+  await c7.close();
+
   console.log('\n--- Aviso de datos viejos ---');
   const fechaOrig = await page.evaluate(() => state.fecha);
   const probarEdad = async dias => await page.evaluate(d => {

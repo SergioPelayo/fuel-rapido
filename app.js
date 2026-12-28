@@ -9,7 +9,7 @@
 /* ---------- 1. Configuración ---------- */
 
 // La misma que package.json y sw.js: hay una prueba que lo vigila.
-const APP_VERSION = '1.11.0';
+const APP_VERSION = '1.11.1';
 
 // WhatsApp de Pelayo Ingeniería Digital, para el «¿Es tu gasolinera?» de la ficha.
 const WHATSAPP_PID = '34653892295';
@@ -546,12 +546,29 @@ function updateMeta() {
 
 /* ---------- 7. Ubicación ---------- */
 
+/* Los navegadores internos de las redes sociales (al tocar un enlace dentro de
+   Facebook, Instagram, LinkedIn…) suelen negar la ubicación. */
+function navegadorInterno(ua = navigator.userAgent) {
+  return /FBAN|FBAV|FB_IAB|Instagram|LinkedInApp|Twitter|TikTok|musical_ly|Line\//i.test(ua);
+}
+
+/* El límite de getCurrentPosition no corre mientras el permiso está sin
+   contestar, y algunos navegadores internos no lo contestan NUNCA: ni sí ni no.
+   Por eso hay un límite propio. Si la posición llega después, se aprovecha,
+   salvo que el usuario ya haya elegido municipio. */
 function locate() {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve(null);
+    let vencido = false;
+    const reloj = setTimeout(() => { vencido = true; resolve(null); }, navegadorInterno() ? 3000 : 8000);
     navigator.geolocation.getCurrentPosition(
-      pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, label: 'Tu ubicación', manual: false }),
-      () => resolve(null),
+      pos => {
+        clearTimeout(reloj);
+        const p = { lat: pos.coords.latitude, lon: pos.coords.longitude, label: 'Tu ubicación', manual: false };
+        if (vencido && !state.origin) { state.origin = p; asegurarZona(); }
+        resolve(p);
+      },
+      () => { clearTimeout(reloj); resolve(null); },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     );
   });
@@ -613,6 +630,34 @@ function showEmpty(html) {
   e.classList.remove('hidden');
 }
 
+/* Sin ubicación: el buscador de municipios, aquí mismo y sin pasar por Ajustes. */
+function pedirSitio() {
+  // Si ya está puesto no se repinta: se borraría lo que esté escribiendo.
+  if ($('#sitioInput') && !$('#empty').classList.contains('hidden')) return;
+  const interno = navegadorInterno();
+  const android = /Android/i.test(navigator.userAgent);
+  const limpia = location.host + location.pathname;
+  const salida = !interno ? '' :
+    '<p class="sitio-nota">Estás dentro de otra aplicación y no nos deja ver tu ubicación. ' +
+    'Para usarla, abre el menú (⋮ o ···) y elige <strong>Abrir en el navegador</strong>.</p>' +
+    (android ? `<a class="secondary-btn sitio-abrir" href="intent://${esc(limpia)}#Intent;scheme=https;end">Abrir en el navegador</a>` : '');
+  showEmpty('<h2 class="sitio-tit">¿Dónde buscas gasolinera?</h2>' +
+    '<label class="field"><span>Escribe tu municipio</span>' +
+    '<input id="sitioInput" type="search" placeholder="Ej. Algeciras" autocomplete="off"></label>' +
+    '<div id="sitioResults" class="town-results"></div>' +
+    (interno ? salida : '<button id="sitioGps" class="secondary-btn" type="button">Usar mi ubicación</button>'));
+  buscadorMunicipio($('#sitioInput'), $('#sitioResults'));
+  if (!interno) $('#sitioGps').addEventListener('click', async e => {
+    e.target.disabled = true;
+    e.target.textContent = 'Buscando tu ubicación…';
+    const p = await locate();
+    if (p) { if (!state.origin) { state.origin = p; asegurarZona(); } return; }
+    e.target.disabled = false;
+    e.target.textContent = 'Usar mi ubicación';
+    toast('No hay permiso de ubicación. Escribe tu municipio o actívalo en el navegador.');
+  });
+}
+
 /* La marca sólo se va cuando ya hay algo que enseñar, con un mínimo de
    700 ms para que no dé un pantallazo, y un tope de 6 s por si algo se atasca. */
 function cerrarSplash() {
@@ -635,7 +680,7 @@ function render() {
   avisoDatos();
 
   if (!state.origin) {
-    showEmpty('Necesitamos saber dónde estás.<br>Permite la ubicación o busca tu municipio en <strong>Ajustes</strong>.');
+    pedirSitio();
     return;
   }
   if (!rows.length && !cubre(state, zonaNecesaria())) {
@@ -1416,6 +1461,33 @@ function searchTowns(q, catalogo = state.stations) {
     .slice(0, 8);
 }
 
+/* Lo usan Ajustes y la pantalla de «¿Dónde buscas gasolinera?». */
+function buscadorMunicipio(input, box) {
+  let reloj;
+  input.addEventListener('focus', () => { cargarCatalogo(); });
+  input.addEventListener('input', () => {
+    clearTimeout(reloj);
+    const q = input.value;
+    reloj = setTimeout(async () => {
+      const hits = searchTowns(q, await cargarCatalogo());
+      if (input.value !== q) return;      // ya ha seguido escribiendo
+      box.innerHTML = '';
+      hits.forEach(h => {
+        const b = document.createElement('button');
+        b.textContent = `${h.town} (${h.prov}) · ${h.n} estaciones`;
+        b.addEventListener('click', () => {
+          state.origin = { lat: h.lat, lon: h.lon, label: h.town, manual: true };
+          box.innerHTML = '';
+          document.querySelector('.tab[data-panel="panelList"]').click();
+          asegurarZona();
+          toast('Centro de búsqueda: ' + h.town);
+        });
+        box.appendChild(b);
+      });
+    }, 200);
+  });
+}
+
 /* ---------- 11b. Versión ---------- */
 
 let versionNueva = '';
@@ -1524,30 +1596,7 @@ function wire() {
   });
   $('#btnVersion').addEventListener('click', () => (versionNueva ? actualizarApp() : comprobarVersion()));
 
-  let tTimer;
-  $('#townInput').addEventListener('focus', () => { cargarCatalogo(); });
-  $('#townInput').addEventListener('input', e => {
-    clearTimeout(tTimer);
-    const q = e.target.value;
-    tTimer = setTimeout(async () => {
-      const box = $('#townResults');
-      const hits = searchTowns(q, await cargarCatalogo());
-      if ($('#townInput').value !== q) return;      // ya ha seguido escribiendo
-      box.innerHTML = '';
-      hits.forEach(h => {
-        const b = document.createElement('button');
-        b.textContent = `${h.town} (${h.prov}) · ${h.n} estaciones`;
-        b.addEventListener('click', () => {
-          state.origin = { lat: h.lat, lon: h.lon, label: h.town, manual: true };
-          box.innerHTML = '';
-          document.querySelector('.tab[data-panel="panelList"]').click();
-          asegurarZona();
-          toast('Centro de búsqueda: ' + h.town);
-        });
-        box.appendChild(b);
-      });
-    }, 200);
-  });
+  buscadorMunicipio($('#townInput'), $('#townResults'));
 
   /* Mis descuentos: marcar programa y declarar tramo. Nada de esto sale del
      dispositivo, y nada de esto reordena la lista por sí solo. */
@@ -1628,10 +1677,8 @@ async function init() {
   construirPromos();
   sincronizarPromos();
 
-  if (!pos && !state.origin) {
-    setStatus('Sin ubicación — busca tu municipio en Ajustes', true);
-  }
   updateMeta();
+  if (!pos && !state.origin) setStatus('Sin ubicación — escribe tu municipio', true);
   render();
   cerrarSplash();
 

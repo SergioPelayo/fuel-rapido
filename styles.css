@@ -140,6 +140,10 @@ button,select,input{font-family:inherit}
 .hero .nav-btn{padding:13px 18px;font-size:15px}
 
 .empty{padding:40px 24px;text-align:center;color:var(--txt-dim);line-height:1.6}
+.sitio-tit{margin:0 0 4px;font-size:18px;color:var(--txt)}
+.empty .field,.empty .town-results{text-align:left}
+.sitio-nota{font-size:13px;margin:18px 0 6px}
+.sitio-abrir{display:inline-block;text-decoration:none}
 .skeleton{height:86px;border-radius:var(--radius);background:linear-gradient(90deg,#161f2c,#1d2839,#161f2c);background-size:200% 100%;animation:sh 1.2s infinite}
 @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
 
