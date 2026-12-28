@@ -1,11 +1,11 @@
 {
-  "fechaMinisterio": "28/12/2026 20:48:18",
-  "capturado": "2026-12-28T19:48:20.963Z",
+  "fechaMinisterio": "28/12/2026 21:48:18",
+  "capturado": "2026-12-28T20:48:20.522Z",
   "estaciones": 11471,
-  "cambiosEnEstaCaptura": 434,
-  "estacionesNuevas": 2,
+  "cambiosEnEstaCaptura": 132,
+  "estacionesNuevas": 1,
   "primeraCaptura": false,
-  "seriesActualizadas": 338,
+  "seriesActualizadas": 88,
   "estadisticasCalculadas": 38133,
   "mercado": {
     "nacional": 5,
