@@ -1,16 +1,16 @@
 {
-  "fechaMinisterio": "30/12/2026 9:48:18",
-  "capturado": "2026-12-30T08:48:20.803Z",
-  "estaciones": 11416,
-  "cambiosEnEstaCaptura": 547,
-  "estacionesNuevas": 1,
+  "fechaMinisterio": "30/12/2026 10:48:18",
+  "capturado": "2026-12-30T09:48:20.634Z",
+  "estaciones": 11417,
+  "cambiosEnEstaCaptura": 1543,
+  "estacionesNuevas": 4,
   "primeraCaptura": false,
-  "seriesActualizadas": 322,
-  "estadisticasCalculadas": 37953,
+  "seriesActualizadas": 874,
+  "estadisticasCalculadas": 37949,
   "mercado": {
     "nacional": 5,
     "provincias": 257,
-    "marcas": 137
+    "marcas": 138
   },
   "diasSerie": 90,
   "origen": "ministerio-alt",
