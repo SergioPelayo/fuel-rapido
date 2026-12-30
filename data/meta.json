@@ -1,12 +1,12 @@
 {
-  "fechaMinisterio": "30/12/2026 5:48:18",
-  "capturado": "2026-12-30T04:48:21.037Z",
-  "estaciones": 11422,
-  "cambiosEnEstaCaptura": 0,
+  "fechaMinisterio": "30/12/2026 6:48:18",
+  "capturado": "2026-12-30T05:48:21.224Z",
+  "estaciones": 11420,
+  "cambiosEnEstaCaptura": 310,
   "estacionesNuevas": 0,
   "primeraCaptura": false,
-  "seriesActualizadas": 0,
-  "estadisticasCalculadas": 37973,
+  "seriesActualizadas": 128,
+  "estadisticasCalculadas": 37965,
   "mercado": {
     "nacional": 5,
     "provincias": 257,
