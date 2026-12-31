@@ -107,6 +107,7 @@ function check(name, cond, extra = '') {
       confianza: 'sin_confirmar', verificado: null, caduca: null,
       tramos: [{ id: 'base', etiqueta: 'Base', cts: 9 }]
     });
+    j.rebaja_fiscal = { desde: DIA(-3), hasta: DIA(20), iva: 21, gasolina: { cts: 15, antes: 20 }, gasoleo: { cts: 20, antes: 20 }, fuera_de: ['Ceuta'] };
     return j;
   })();
   const VIGENTES_FIX = PROMOS_FIX.programas
@@ -848,6 +849,23 @@ function check(name, cond, extra = '') {
   await p7.waitForSelector('#hero:not(.hidden)', { timeout: 6000 }).catch(() => {});
   check('Si la ubicación llega tarde, se aprovecha', await p7.locator('#hero').isVisible());
   await c7.close();
+
+  console.log('\n--- Aviso de la rebaja fiscal ---');
+  const fis = async (fuel, antes) => page.evaluate(([f, a]) => {
+    const prev = state.fuel; if (a) Object.keys(localStorage).filter(k => k.startsWith('fr.fiscal')).forEach(k => localStorage.removeItem(k));
+    state.fuel = f; render();
+    const c = document.querySelector('#avisoFiscal'), hero = document.querySelector('#hero .price')?.textContent || '';
+    const r = { ve: !c.classList.contains('hidden'), txt: c.textContent, hero, min: state.results[0]?.price };
+    state.fuel = prev; return r;
+  }, [fuel, antes]);
+  const f95 = await fis('g95e5', true);
+  check('Explica la rebaja de la gasolina y que ya va en el precio', f95.ve && /15 cts\/L/.test(f95.txt) && /unos 6 cts\/L más/.test(f95.txt) && /Ya va en el precio/.test(f95.txt), f95.txt);
+  check('No altera el precio oficial', f95.hero.includes(f95.min.toFixed(3).replace('.', ',')), f95.hero);
+  const fA = await fis('gA', false);
+  check('En gasóleo dice que se mantiene', fA.ve && /mantiene 20 cts\/L/.test(fA.txt), fA.txt);
+  await page.evaluate(() => { document.querySelector('.tab[data-panel="panelList"]').click(); state.fuel = 'g95e5'; render(); });
+  await page.click('#avisoFiscal button');
+  check('Se cierra y no vuelve', (await fis('g95e5', false)).ve === false);
 
   console.log('\n--- Aviso de datos viejos ---');
   const fechaOrig = await page.evaluate(() => state.fecha);

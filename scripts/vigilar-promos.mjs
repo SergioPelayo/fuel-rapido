@@ -17,6 +17,13 @@ for (const p of j.programas) {
     (p.base ? 'La app muestra las cifras de siempre.' : 'La app NO muestra sus cifras.'));
   else if (n <= margen) avisos.push(`${p.nombre}: su campaña acaba el ${es(p.caduca)}. Mirar si la prorrogan.`);
 }
+const f = j.rebaja_fiscal;
+if (f && f.hasta) {
+  const n = dias(f.hasta);
+  console.log(`Rebaja fiscal: hasta el ${es(f.hasta)} (${n} días)`);
+  if (n < 0) avisos.push(`Rebaja fiscal: acabó el ${es(f.hasta)} y nadie la ha revisado. La app ya no la menciona.`);
+  else if (n <= margen) avisos.push(`Rebaja fiscal: acaba el ${es(f.hasta)}. Mirar si la prorrogan.`);
+}
 const edad = -dias(j._revision.ultima), tope = 2 * j._revision.cadencia_dias;
 if (edad > tope) avisos.push(`Hace ${edad} días que no se revisan las rebajas. La revisión automática no está funcionando.`);
 avisos.forEach(a => console.log('::error::' + a));

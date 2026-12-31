@@ -9,7 +9,7 @@
 /* ---------- 1. Configuración ---------- */
 
 // La misma que package.json y sw.js: hay una prueba que lo vigila.
-const APP_VERSION = '1.11.1';
+const APP_VERSION = '1.12.0';
 
 // WhatsApp de Pelayo Ingeniería Digital, para el «¿Es tu gasolinera?» de la ficha.
 const WHATSAPP_PID = '34653892295';
@@ -678,6 +678,7 @@ function render() {
   /* Antes de los returns tempranos: si el dato es viejo hay que decirlo
      tanto si hay resultados como si no. */
   avisoDatos();
+  avisoFiscal(rows[0]);
 
   if (!state.origin) {
     pedirSitio();
@@ -841,6 +842,28 @@ function avisoDatos() {
     : `<b>Atención: estos precios son del ${esc(dia)}, hace ${d} días.</b> ` +
       `El servicio del Ministerio lleva ese tiempo sin publicar precios nuevos. ` +
       `Sirven para orientarte, pero <b>confirma el precio en el surtidor</b>.`;
+}
+
+/* Rebaja de impuestos del Gobierno: explica por qué se mueve el precio. No toca
+   ninguna cifra, porque el precio del Ministerio ya la lleva dentro. */
+function avisoFiscal(primera) {
+  const caja = $('#avisoFiscal');
+  if (!caja) return;
+  const a = primera && typeof Promos !== 'undefined' ? Promos.fiscal(state.fuel, primera.s.prov) : null;
+  if (!a || load('fr.fiscal.' + a.grupo, '') === a.id) { caja.classList.add('hidden'); caja.innerHTML = ''; return; }
+
+  const dm = f => f.slice(8) + '/' + f.slice(5, 7);
+  const que = a.grupo === 'gasolina' ? 'La gasolina' : 'El gasóleo';
+  const cambio = a.efecto > 0 ? `unos ${a.efecto} cts/L más con IVA` : `unos ${-a.efecto} cts/L menos con IVA`;
+  const txt = a.previo
+    ? `<b>${que} ${a.efecto > 0 ? 'subirá' : 'bajará'} el ${dm(a.desde)}:</b> la rebaja de impuestos pasa de ${a.antes} a ${a.cts} cts/L, ${cambio}.`
+    : (a.cts !== a.antes
+      ? `<b>${que} lleva ${a.cts} cts/L de rebaja de impuestos</b> hasta el ${dm(a.hasta)}. Antes eran ${a.antes}: ${cambio}.`
+      : `<b>${que} mantiene ${a.cts} cts/L de rebaja de impuestos</b> hasta el ${dm(a.hasta)}.`) +
+      ' Ya va en el precio que ves.';
+  caja.innerHTML = txt + '<button type="button" aria-label="Cerrar aviso">✕</button>';
+  caja.querySelector('button').onclick = () => { save('fr.fiscal.' + a.grupo, a.id); caja.classList.add('hidden'); };
+  caja.classList.remove('hidden');
 }
 
 function sortKicker() {

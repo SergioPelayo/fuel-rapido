@@ -148,6 +148,39 @@ const Promos = (() => {
     }
   }
 
+  /* ---------- Rebaja fiscal del Gobierno ----------
+     No es un descuento de cadena: ya va dentro del precio del Ministerio. Aquí
+     sólo se decide si hay algo que contar, a quién y con qué cifras. Devuelve
+     null fuera de fechas, en territorios sin este impuesto y en combustibles
+     de los que no tenemos cifra. */
+  const GRUPO_FISCAL = {
+    g95e5: 'gasolina', g95e5p: 'gasolina', g98e5: 'gasolina', g95e10: 'gasolina', g98e10: 'gasolina',
+    gA: 'gasoleo', gP: 'gasoleo'
+  };
+  const AVISO_PREVIO_DIAS = 7;
+
+  function hoyLocal(d = new Date()) {
+    return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  }
+
+  function fiscal(fuel, prov, ref = hoyLocal()) {
+    const f = datos && datos.rebaja_fiscal;
+    const grupo = GRUPO_FISCAL[fuel];
+    const g = f && grupo && f[grupo];
+    if (!g || !f.desde || !f.hasta || ref > f.hasta) return null;
+    if ((f.fuera_de || []).some(p => limpia(p) === limpia(prov))) return null;
+    const previo = ref < f.desde;
+    const cambia = g.cts !== g.antes;
+    if (previo && (!cambia || (Date.parse(f.desde) - Date.parse(ref)) / 86400000 > AVISO_PREVIO_DIAS)) return null;
+    return {
+      id: [f.desde, grupo, previo ? 'previo' : 'vigor'].join('|'),
+      grupo, previo, cts: g.cts, antes: g.antes,
+      // Lo que nota el conductor, con IVA. Positivo = más caro.
+      efecto: Math.round((g.antes - g.cts) * (1 + (f.iva || 0) / 100)),
+      desde: f.desde, hasta: f.hasta
+    };
+  }
+
   /* ---------- Consultas ---------- */
 
   const programas = () => lista.slice();
@@ -339,7 +372,7 @@ const Promos = (() => {
   }
 
   return {
-    cargar, init, programas, ocultos, pendientes, para, programa, tramo,
+    cargar, init, fiscal, programas, ocultos, pendientes, para, programa, tramo,
     activo, elegido, elegir, olvidar, cuantos, aviso, cts,
     revision, dias, vencida, fecha, version, hayDatos, limpia, nada,
     cargarOficiales, initOficiales, hayOficiales, oficiales, leidoEl, contraste
