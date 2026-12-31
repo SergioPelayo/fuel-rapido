@@ -1,5 +1,5 @@
 {
-  "_version": "1.7",
+  "_version": "1.8",
   "_generado": "2026-12-31",
   "_aviso": "Condiciones recopiladas de las webs oficiales de cada programa. NO son precios garantizados: dependen de a qué se haya acogido cada usuario. La app debe mostrarlas como aviso, nunca sumarlas al precio oficial del Ministerio.",
   "_confianza": {
@@ -14,6 +14,7 @@
     "proxima_prevista": "2027-01-04"
   },
   "_cambios": [
+    "1.8 (2026-12-31): entra «rebaja_fiscal», la rebaja del Impuesto sobre Hidrocarburos de enero de 2027 (gasolina 15 cts/L, antes 20; gasóleo 20). No es un descuento de cadena ni se resta de nada: la app sólo lo explica. Pedido por Sergio.",
     "1.7 (2026-12-31): revisión completa de los seis programas, sin cambios de cifras ni de fechas. Moeve gow y Mi Energía DISA acaban hoy sin prórroga confirmada: desde el 01/01/2027 la app usa sus cifras de «base». En DISA son las mismas y hay un indicio de prórroga a 31/12/2027 por confirmar.",
     "1.6 (2026-12-28): revisión completa de los seis programas, sin cambios de cifras ni de fechas. No se ha encontrado prórroga ni sustituta para las dos campañas que acaban el 31/12/2026 (Moeve gow y Mi Energía DISA), ni campañas nuevas de las otras cuatro cadenas.",
     "1.5 (2026-12-26): revisión completa. Entran dos campañas que se habían escapado: miBP a 10/15 cts hasta el 10/01/2027 y Mundo Galp a 10/15 cts del 14/12/2026 al 07/01/2027. Nuevo campo «base»: las cifras del programa fuera de campaña, a las que la app pasa sola cuando la campaña caduca. Mi Energía DISA queda confirmado como descuento inmediato.",
@@ -23,6 +24,34 @@
     "1.1 (2026-10-17): Shell resuelto. El programa vigente en España no es Shell GO+ sino Mi Energía DISA, de Grupo DISA, licenciatario de Shell en España; verificado 5 y 3 cts/L. Entrada shell_go sustituida por mi_energia_disa, con rótulos SHELL y DISA. Galp sigue sin confirmar, con motivo documentado mejor: su app ya solo habla de puntos canjeables, no de céntimos por litro.",
     "1.0 (2026-10-17): primera recopilación de los seis programas."
   ],
+  "rebaja_fiscal": {
+    "_aviso": "Rebaja de impuestos del Gobierno. YA va dentro del precio del surtidor y del que publica el Ministerio: nunca restarla. Cifras sin IVA. Fuera de «desde»/«hasta» la app no la enseña; si se prorroga, actualizar fechas y cifras.",
+    "desde": "2027-01-01",
+    "hasta": "2027-01-31",
+    "gasolina": {
+      "cts": 15,
+      "antes": 20
+    },
+    "gasoleo": {
+      "cts": 20,
+      "antes": 20
+    },
+    "iva": 21,
+    "fuera_de": [
+      "Palmas (Las)",
+      "Santa Cruz de Tenerife",
+      "Ceuta",
+      "Melilla"
+    ],
+    "norma": "Real Decreto-ley 49/2026, de 21 de diciembre (BOE del 22/12/2026)",
+    "fuente": "https://www.iberley.es/noticias/el-rd-ley-49-2026-prorroga-las-rebajas-ih-enero-2027-37413",
+    "confianza": "media",
+    "verificado": "2026-12-31",
+    "incidencias": [
+      "31/12/2026: el BOE no se pudo abrir de forma automática. Cifras y fechas de Iberley, que reproduce los tipos (gasolina 95: 322,69 €/1.000 L; gasóleo: 179,00), y coinciden con Demócrata y Roams. Que no aplica en Canarias, Ceuta y Melilla lo dice Demócrata.",
+      "El Congreso tiene que convalidar el decreto en 30 días: mirar si sigue en vigor y si hay prórroga antes del 31/01/2027."
+    ]
+  },
   "programas": [
     {
       "id": "waylet",

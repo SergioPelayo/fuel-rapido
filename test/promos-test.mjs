@@ -139,6 +139,24 @@ check('Ballenoil no promete céntimos, sino su euro de bienvenida', (() => {
 console.log('\n--- Al acabar una campaña se pasa a las cifras de siempre ---');
 /* La cicatriz del 1 de diciembre de 2026: la campaña de Waylet acabó el 30 de
    noviembre y Repsol se borró de la app, con la elección del usuario incluida. */
+console.log('\n--- Rebaja fiscal del Gobierno ---');
+{
+  Promos.cargar({ programas: [], rebaja_fiscal: { desde: '2027-01-01', hasta: '2027-01-31', iva: 21,
+    gasolina: { cts: 15, antes: 20 }, gasoleo: { cts: 20, antes: 20 }, fuera_de: ['Palmas (Las)', 'Ceuta'] } });
+  const f = Promos.fiscal;
+  check('La víspera avisa de la subida de la gasolina', f('g95e5', 'Cádiz', '2026-12-31')?.previo === true);
+  check('La víspera no dice nada del gasóleo, que no cambia', f('gA', 'Cádiz', '2026-12-31') === null);
+  check('No avisa con un mes de antelación', f('g95e5', 'Cádiz', '2026-12-01') === null);
+  check('En vigor: 15 cts, unos 6 más con IVA', f('g95e5', 'Cádiz', '2027-01-01')?.efecto === 6 && f('g98e5', 'Cádiz', '2027-01-31')?.cts === 15);
+  check('Gasóleo en vigor: 20 cts sin cambio', f('gA', 'Cádiz', '2027-01-10')?.efecto === 0);
+  check('Pasado el último día se calla sola', f('g95e5', 'Cádiz', '2027-02-01') === null);
+  check('No sale en Canarias ni Ceuta', f('g95e5', 'PALMAS (LAS)', '2027-01-10') === null && f('gA', 'Ceuta', '2027-01-10') === null);
+  check('No sale en combustibles sin cifra', f('glp', 'Cádiz', '2027-01-10') === null && f('gB', 'Cádiz', '2027-01-10') === null);
+  Promos.cargar({ programas: [] });
+  check('Sin el dato en el fichero, no hay aviso', f('g95e5', 'Cádiz', '2027-01-10') === null);
+  Promos.cargar(FICHERO);
+}
+
 const PRUEBA = { _version: 'x', _revision: { ultima: '2030-01-01' }, programas: [
   { id: 'aa', nombre: 'AA', cadena: 'AA', rotulos: ['AA'], tipo: 'inmediato', confianza: 'alta', verificado: '2030-01-01', caduca: '2030-01-10',
     tramos: [{ id: 'a', etiqueta: 'A', cts: 10 }, { id: 'b', etiqueta: 'B', cts: 20 }],
