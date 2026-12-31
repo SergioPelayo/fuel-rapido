@@ -442,7 +442,7 @@ body.pagina-mercado .status{max-width:none}
 
 /* Informativo, no alarma: va debajo de la gasolinera destacada */
 .aviso-fiscal{
-  position:relative;margin:0 0 12px;padding:11px 48px 11px 13px;border-radius:12px;
+  position:relative;margin:0 16px 12px;padding:11px 48px 11px 13px;border-radius:12px;
   font-size:13px;line-height:1.45;
   background:#12263a;border:1px solid #24486b;color:#cfe3f7;
 }
